@@ -93,6 +93,19 @@ export function isRosterLockedError(err: any): boolean {
   return typeof err?.message === 'string' && err.message.includes('roster is locked');
 }
 
+export function isDatabaseConnectionError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '');
+  if (['P1001', 'P1002', 'P1008', 'P1017'].includes(code)) return true;
+  if (/^(08|57P)/.test(code)) return true;
+  if (['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH'].includes(code)) {
+    return true;
+  }
+  if (err.name === 'PrismaClientInitializationError') return true;
+  const msg = String(err.message || '');
+  return /Can't reach database server|Connection terminated|ECONNREFUSED|ETIMEDOUT|timeout expired/i.test(msg);
+}
+
 export function formatDateOnly(val: Date | string | null | undefined): string | null {
   if (!val) return null;
   if (val instanceof Date) {
@@ -121,7 +134,9 @@ export type EnsureOwnerResult =
   | { status: 'skipped' }
   | { status: 'exists' }
   | { status: 'created' }
-  | { status: 'conflict'; conflictRole: string; resolution: string };
+  | { status: 'invalid_password'; reason: string }
+  | { status: 'conflict'; conflictRole: string; resolution: string }
+  | { status: 'error'; reason: string };
 
 export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
   const rawPassword = process.env.OWNER_INITIAL_PASSWORD ?? '';
@@ -131,77 +146,93 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
     return { status: 'skipped' };
   }
 
-  const existingOwner = await prisma.user.findFirst({
-    where: { role: 'owner' },
-    select: { id: true, username: true },
-  });
-  if (existingOwner) {
-    console.info(
-      `[OWNER BOOTSTRAP] Owner account "${existingOwner.username}" already exists; leaving credentials unchanged.`
-    );
-    return { status: 'exists' };
-  }
-
-  const conflictingUser = await prisma.user.findFirst({
-    where: { username: { equals: OWNER_USERNAME, mode: 'insensitive' } },
-    select: { id: true, username: true, role: true },
-  });
-  if (conflictingUser) {
-    const resolution = `Rename or deactivate the conflicting non-owner account (username "${conflictingUser.username}", role "${conflictingUser.role}") before provisioning the owner account.`;
-    console.error(
-      `[OWNER BOOTSTRAP CONFLICT] Username "${OWNER_USERNAME}" already exists with role "${conflictingUser.role}". Refusing to silently promote or overwrite existing account. ${resolution}`
-    );
-    return { status: 'conflict', conflictRole: conflictingUser.role, resolution };
-  }
-
   const strengthError = validatePasswordStrength(initialPassword);
   if (strengthError) {
-    console.error(`[OWNER BOOTSTRAP ERROR] OWNER_INITIAL_PASSWORD rejected: ${strengthError}`);
-    throw new Error(`OWNER_INITIAL_PASSWORD is invalid: ${strengthError}`);
+    console.warn(
+      `[OWNER BOOTSTRAP WARNING] OWNER_INITIAL_PASSWORD rejected (${strengthError}). Owner provisioning skipped without blocking application startup.`
+    );
+    return { status: 'invalid_password', reason: strengthError };
   }
 
-  // Ensure chk_users_role permits 'owner' cleanly even before manual migrate deploy
-  const { rows: constraintRows } = await pool.query(
-    `SELECT pg_get_constraintdef(c.oid) AS def
-     FROM pg_constraint c
-     JOIN pg_class t ON t.oid = c.conrelid
-     JOIN pg_namespace n ON n.oid = t.relnamespace
-     WHERE n.nspname = current_schema()
-       AND t.relname = 'users'
-       AND c.conname = 'chk_users_role'`
-  );
-  const currentDef = String(constraintRows[0]?.def || '');
-  if (currentDef && !currentDef.includes("'owner'")) {
-    await pool.query(`
-      ALTER TABLE "users"
-        DROP CONSTRAINT IF EXISTS "chk_users_role",
-        ADD CONSTRAINT "chk_users_role" CHECK ("role" IN ('owner', 'superadmin', 'admin', 'judge', 'student'))
-    `);
-  }
+  try {
+    const existingOwner = await prisma.user.findFirst({
+      where: { role: 'owner' },
+      select: { id: true, username: true },
+    });
+    if (existingOwner) {
+      console.info(
+        `[OWNER BOOTSTRAP] Owner account "${existingOwner.username}" already exists; leaving credentials unchanged.`
+      );
+      return { status: 'exists' };
+    }
 
-  const passwordHash = await hashPassword(initialPassword);
-  await prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        username: OWNER_USERNAME,
-        password_hash: passwordHash,
-        role: 'owner',
-        is_active: true,
-        must_change_password: true,
-        approval_status: 'approved',
-      },
+    const conflictingUser = await prisma.user.findFirst({
+      where: { username: { equals: OWNER_USERNAME, mode: 'insensitive' } },
+      select: { id: true, username: true, role: true },
     });
-    await tx.admin.create({
-      data: {
-        user_id: user.id,
-        name: 'System Owner',
-      },
+    if (conflictingUser) {
+      const resolution = `Rename or deactivate the conflicting non-owner account (username "${conflictingUser.username}", role "${conflictingUser.role}") before provisioning the owner account.`;
+      console.error(
+        `[OWNER BOOTSTRAP CONFLICT] Username "${OWNER_USERNAME}" already exists with role "${conflictingUser.role}". Refusing to silently promote or overwrite existing account. ${resolution}`
+      );
+      return { status: 'conflict', conflictRole: conflictingUser.role, resolution };
+    }
+
+    // Ensure chk_users_role permits 'owner' cleanly even before manual migrate deploy
+    const { rows: constraintRows } = await pool.query(
+      `SELECT pg_get_constraintdef(c.oid) AS def
+       FROM pg_constraint c
+       JOIN pg_class t ON t.oid = c.conrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+       WHERE n.nspname = current_schema()
+         AND t.relname = 'users'
+         AND c.conname = 'chk_users_role'`
+    );
+    const currentDef = String(constraintRows[0]?.def || '');
+    if (currentDef && !currentDef.includes("'owner'")) {
+      await pool.query(`
+        ALTER TABLE "users"
+          DROP CONSTRAINT IF EXISTS "chk_users_role",
+          ADD CONSTRAINT "chk_users_role" CHECK ("role" IN ('owner', 'superadmin', 'admin', 'judge', 'student'))
+      `);
+    }
+
+    const passwordHash = await hashPassword(initialPassword);
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          username: OWNER_USERNAME,
+          password_hash: passwordHash,
+          role: 'owner',
+          is_active: true,
+          must_change_password: true,
+          approval_status: 'approved',
+        },
+      });
+      await tx.admin.create({
+        data: {
+          user_id: user.id,
+          name: 'System Owner',
+        },
+      });
     });
-  });
-  console.info(
-    `[OWNER BOOTSTRAP] Provisioned initial owner account "${OWNER_USERNAME}" (must change password on first login).`
-  );
-  return { status: 'created' };
+    console.info(
+      `[OWNER BOOTSTRAP] Provisioned initial owner account "${OWNER_USERNAME}" (must change password on first login).`
+    );
+    return { status: 'created' };
+  } catch (err: any) {
+    if (isDatabaseConnectionError(err)) throw err;
+    if (isUniqueViolation(err)) {
+      const ownerNow = await prisma.user.findFirst({
+        where: { role: 'owner' },
+        select: { id: true },
+      });
+      if (ownerNow) return { status: 'exists' };
+    }
+    const reason = err?.message || 'Unexpected error during owner bootstrap';
+    console.warn(`[OWNER BOOTSTRAP WARNING] Owner provisioning failed non-fatally: ${reason}`);
+    return { status: 'error', reason };
+  }
 }
 
 export function initDB(): Promise<void> {
@@ -248,8 +279,6 @@ export function initDB(): Promise<void> {
       await seed();
     }
 
-    await ensureOwnerAccount();
-
     // Safely promote any historical pending event registrations on unlocked events without scores so they remain accessible
     await pool.query(
       `UPDATE event_registrations er
@@ -295,6 +324,16 @@ export function initDB(): Promise<void> {
           create: { key: s.key, value: s.value },
         });
       }
+    }
+
+    // Isolate optional owner provisioning so invalid config or non-connection errors never abort student/app endpoints
+    try {
+      await ensureOwnerAccount();
+    } catch (ownerErr: any) {
+      if (isDatabaseConnectionError(ownerErr)) throw ownerErr;
+      console.warn(
+        `[OWNER BOOTSTRAP WARNING] Owner provisioning failed non-fatally without blocking API startup: ${ownerErr?.message || 'Unknown error'}`
+      );
     }
   })().catch((err) => {
     globalForDb.__initPromise = null;

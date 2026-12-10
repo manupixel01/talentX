@@ -374,3 +374,96 @@ test('ensureOwnerAccount refuses to promote or overwrite conflicting non-owner a
     if (prevEnv !== undefined) process.env.OWNER_INITIAL_PASSWORD = prevEnv;
   }
 });
+
+test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blocking student registration or login', async () => {
+  const db = require('../dist/db/database');
+  const prevEnv = process.env.OWNER_INITIAL_PASSWORD;
+  const origWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.map(String).join(' '));
+
+  try {
+    // 1. Existing Owner credentials stay intact even if OWNER_INITIAL_PASSWORD becomes invalid
+    await pool.query(`DELETE FROM users WHERE LOWER(username) = 'amanpixel01'`);
+    process.env.OWNER_INITIAL_PASSWORD = ownerInitPw;
+    db.resetInitState();
+    assert.equal((await db.ensureOwnerAccount()).status, 'created');
+    const createdOwnerRow = (await pool.query(`SELECT password_hash FROM users WHERE username = 'amanpixel01'`)).rows[0];
+
+    process.env.OWNER_INITIAL_PASSWORD = 'weakpassword';
+    const invalidWhileOwnerExists = await db.ensureOwnerAccount();
+    assert.equal(invalidWhileOwnerExists.status, 'invalid_password');
+    const afterOwnerRow = (await pool.query(`SELECT password_hash FROM users WHERE username = 'amanpixel01'`)).rows[0];
+    assert.equal(afterOwnerRow.password_hash, createdOwnerRow.password_hash, 'Existing owner password must not be overwritten');
+    assert.equal((await request('/auth/login', { method: 'POST', body: { username: 'amanpixel01', password: ownerInitPw } })).status, 200);
+
+    // 2. When no Owner exists and OWNER_INITIAL_PASSWORD fails strength validation, initDB & /auth/register still succeed
+    await pool.query(`DELETE FROM users WHERE role = 'owner'`);
+    process.env.OWNER_INITIAL_PASSWORD = 'invalidweakpassword';
+    db.resetInitState();
+    await db.initDB();
+
+    assert.ok(
+      warnings.some((w) => w.includes('[OWNER BOOTSTRAP WARNING]') && w.includes('OWNER_INITIAL_PASSWORD rejected')),
+      `Expected warning for invalid OWNER_INITIAL_PASSWORD, got: ${JSON.stringify(warnings)}`
+    );
+    assert.equal(
+      warnings.some((w) => w.includes('invalidweakpassword')),
+      false,
+      'Warning must never leak the raw OWNER_INITIAL_PASSWORD value'
+    );
+
+    const regWithInvalidOwnerEnv = await request('/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'Reg Student Invalid Owner Env',
+        prn: 'REGBOOT001',
+        class_course: 'CHE',
+        semester: 1,
+        gender: 'female',
+      },
+    });
+    assert.equal(regWithInvalidOwnerEnv.status, 201, JSON.stringify(regWithInvalidOwnerEnv.data));
+    assert.ok(regWithInvalidOwnerEnv.data.username);
+
+    // Owner login must remain rejected because weak password was never provisioned
+    assert.equal(
+      (await request('/auth/login', { method: 'POST', body: { username: 'amanpixel01', password: 'invalidweakpassword' } })).status,
+      401
+    );
+
+    // Normal admin & student logins remain unaffected
+    const adminLogin = await login('admin1', 'Admin@123');
+    assert.equal(adminLogin.user.role, 'admin');
+
+    // 3. When OWNER_INITIAL_PASSWORD is missing, initDB & /auth/register also succeed
+    delete process.env.OWNER_INITIAL_PASSWORD;
+    db.resetInitState();
+    await db.initDB();
+
+    const regWithMissingOwnerEnv = await request('/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'Reg Student Missing Owner Env',
+        prn: 'REGBOOT002',
+        class_course: 'CE',
+        semester: 2,
+        gender: 'male',
+      },
+    });
+    assert.equal(regWithMissingOwnerEnv.status, 201, JSON.stringify(regWithMissingOwnerEnv.data));
+
+    // 4. Genuine database connection errors remain identified as fatal DB connectivity failures
+    assert.equal(db.isDatabaseConnectionError({ code: 'P1001' }), true);
+    assert.equal(db.isDatabaseConnectionError({ code: 'ECONNREFUSED' }), true);
+    assert.equal(db.isDatabaseConnectionError({ message: 'OWNER_INITIAL_PASSWORD is invalid' }), false);
+  } finally {
+    console.warn = origWarn;
+    if (prevEnv !== undefined) {
+      process.env.OWNER_INITIAL_PASSWORD = prevEnv;
+    } else {
+      delete process.env.OWNER_INITIAL_PASSWORD;
+    }
+    db.resetInitState();
+  }
+});
