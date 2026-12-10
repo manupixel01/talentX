@@ -1,6 +1,6 @@
 import React, { Suspense, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, LayoutDashboard, Users, UserCog, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
+import { LogOut, LayoutDashboard, Users, UserCog, UserRound, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
@@ -26,6 +26,7 @@ const CertificatesPage = lazyNamed(() => import('../pages/admin/CertificatesPage
 const ReportsPage = lazyNamed(() => import('../pages/admin/ReportsPage'), 'ReportsPage');
 const AuditLogPage = lazyNamed(() => import('../pages/admin/AuditLogPage'), 'AuditLogPage');
 const SettingsPage = lazyNamed(() => import('../pages/admin/SettingsPage'), 'SettingsPage');
+const AdminAccountPage = lazyNamed(() => import('../pages/admin/AccountPage'), 'AdminAccountPage');
 const InstructionsPage = lazyNamed(() => import('../pages/InstructionsPage'), 'InstructionsPage');
 const StudentAccountApprovalsPage = lazyNamed(() => import('../pages/admin/StudentAccountApprovalsPage'), 'StudentAccountApprovalsPage');
 const SportsTeamsPage = lazyNamed(() => import('../pages/SportsTeamsPage'), 'SportsTeamsPage');
@@ -76,6 +77,7 @@ export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) 
     ...(isSuperAdmin ? [
       { to: `${base}/settings`, label: 'Settings', icon: Settings },
     ] : []),
+    { to: `${base}/account`, label: 'My Account', icon: UserRound },
   ];
   const primaryMobileItems = [navItems[0], navItems[1], navItems.find(item => item.label === 'Events')!, navItems.find(item => item.label === 'Registrations')!];
   const moreMobileItems = navItems.filter(item => !primaryMobileItems.includes(item));
@@ -159,6 +161,7 @@ export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) 
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             {isSuperAdmin && <Route path="settings" element={<SettingsPage />} />}
+            <Route path="account" element={<AdminAccountPage />} />
             <Route path="*" element={<NotFoundPage embedded />} />
             </Routes>
           </Suspense>

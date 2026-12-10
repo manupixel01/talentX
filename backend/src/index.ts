@@ -172,16 +172,15 @@ app.use(
     message: { error: 'Too many login attempts; try again later' },
   })
 );
-app.use(
-  '/api/auth/change-password',
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 20,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { error: 'Too many password change attempts; try again later' },
-  })
-);
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many password change attempts; try again later' },
+});
+app.use('/api/auth/change-password', passwordChangeLimiter);
+app.use('/api/auth/account/password', passwordChangeLimiter);
 app.use(
   '/api/certificates/verify',
   rateLimit({

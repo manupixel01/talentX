@@ -7,8 +7,6 @@ import { generateTemporaryPassword, hashPassword, validatePasswordStrength } fro
 
 const router = express.Router();
 
-export const MAX_ACTIVE_ADMINS = 2;
-const ADMIN_LIMIT_LOCK_KEY = 918273645;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^[+\d][\d\s().-]{5,19}$/;
 const USERNAME_REGEX = /^[A-Za-z0-9_.-]{2,64}$/;
@@ -98,19 +96,6 @@ function resolvePasswordPayload(
   return { ok: true, isTemporary: false, plainPassword: rawPassword };
 }
 
-async function countActiveAdminsLocked(tx: Prisma.TransactionClient): Promise<number> {
-  if (typeof (tx as any).$executeRaw === 'function') {
-    await (tx as any).$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${ADMIN_LIMIT_LOCK_KEY})`);
-  }
-  const countRows = await tx.$queryRaw<{ count: number }[]>`
-    SELECT COUNT(*)::int AS count
-    FROM users u
-    WHERE u.role = 'admin' AND u.is_active = true
-      AND NOT EXISTS (SELECT 1 FROM tutors t WHERE t.user_id = u.id)
-  `;
-  return Number(countRows[0]?.count || 0);
-}
-
 async function ensureUniqueEmail(
   tx: Prisma.TransactionClient,
   email: string | null,
@@ -184,11 +169,6 @@ router.post('/', authenticateToken, requireSuperAdmin, async (req: any, res: any
 
       if (!(await ensureUniqueEmail(tx, emailCheck.value))) {
         return { errorStatus: 409 as const, error: 'Username or email already exists' };
-      }
-
-      const activeCount = await countActiveAdminsLocked(tx);
-      if (activeCount >= MAX_ACTIVE_ADMINS) {
-        return { errorStatus: 400 as const, error: `Maximum limit of ${MAX_ACTIVE_ADMINS} active admins reached` };
       }
 
       const user = await tx.user.create({
@@ -373,13 +353,8 @@ router.patch('/:id/status', authenticateToken, requireSuperAdmin, async (req: an
       return res.status(400).json({ error: 'You cannot deactivate your own account' });
     }
 
-    const outcome = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       if (nextActive) {
-        const activeCount = await countActiveAdminsLocked(tx);
-        const current = await tx.user.findUnique({ where: { id: admin.user_id }, select: { is_active: true } });
-        if (!current?.is_active && activeCount >= MAX_ACTIVE_ADMINS) {
-          return { errorStatus: 400 as const, error: `Maximum limit of ${MAX_ACTIVE_ADMINS} active admins reached` };
-        }
         await tx.user.update({ where: { id: admin.user_id }, data: { is_active: true } });
         await logAction(req.user.id, 'ACTIVATE', 'admins', String(id), `Activated admin ${admin.user.username}`, tx);
       } else {
@@ -387,12 +362,8 @@ router.patch('/:id/status', authenticateToken, requireSuperAdmin, async (req: an
         await tx.session.deleteMany({ where: { user_id: admin.user_id } });
         await logAction(req.user.id, 'DEACTIVATE', 'admins', String(id), `Deactivated admin ${admin.user.username}`, tx);
       }
-      return { ok: true as const };
     });
 
-    if ('errorStatus' in outcome && outcome.errorStatus) {
-      return res.status(outcome.errorStatus).json({ error: outcome.error });
-    }
     res.json({ success: true, is_active: nextActive ? 1 : 0 });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });

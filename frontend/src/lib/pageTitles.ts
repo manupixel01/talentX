@@ -39,6 +39,7 @@ const SECTION_LABELS: Record<string, string> = {
   notifications: 'Notifications',
   audit: 'Audit Log',
   settings: 'System Settings',
+  account: 'My Account',
   instructions: 'Instructions',
   profile: 'My Profile',
   'change-password': 'Change Password',

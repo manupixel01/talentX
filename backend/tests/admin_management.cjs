@@ -121,43 +121,19 @@ test('admin validation rejects password mismatch, weak passwords, duplicate user
   assert.equal(escalate.status, 403);
 });
 
-test('superadmin can create custom-password admin, enforce max 2 active admins, edit, deactivate, and reactivate', async () => {
+test('superadmin can create multiple active admins (>2) with custom/temporary passwords, edit, deactivate, reactivate, and unauthorized users are blocked', async () => {
   const sa = await login('superadmin', 'Admin@123');
+  const judgeLogin = await login('judge1', 'Judge@123');
   const customPw = 'CustomAdminPass#2026';
 
-  // Seed starts with 2 active admins (admin1, admin2), so creating a 3rd active admin fails immediately
-  const initialBlocked = await request('/admins', {
-    method: 'POST',
-    token: sa.token,
-    body: {
-      name: 'Blocked Third Admin',
-      username: 'admin_blocked_3',
-      passwordMode: 'custom',
-      password: customPw,
-      confirmPassword: customPw,
-    },
-  });
-  assert.equal(initialBlocked.status, 400);
-  assert.match(initialBlocked.data.error, /2 active admins/i);
-
-  // Deactivate seeded admin2 to free 1 active slot
-  const initialList = await request('/admins', { token: sa.token });
-  assert.equal(initialList.status, 200);
-  const seededAdmin2 = initialList.data.find((a) => a.username === 'admin2');
-  assert.ok(seededAdmin2, 'Expected seeded admin2 to exist');
-  assert.equal(
-    (await request(`/admins/${seededAdmin2.id}/status`, { method: 'PATCH', token: sa.token, body: { is_active: false } })).status,
-    200
-  );
-
-  // Now 1 active admin remains (admin1), so creating 1 custom-password admin succeeds
+  // Seed starts with 2 active admins (admin1, admin2). Superadmin can create a 3rd active admin directly.
   const created = await request('/admins', {
     method: 'POST',
     token: sa.token,
     body: {
-      name: 'Second Admin',
-      username: 'admin_custom_2',
-      email: 'admin2@college.edu',
+      name: 'Third Admin',
+      username: 'admin_custom_3',
+      email: 'admin3@college.edu',
       phone: '+91 9876543210',
       passwordMode: 'custom',
       password: customPw,
@@ -184,96 +160,84 @@ test('superadmin can create custom-password admin, enforce max 2 active admins, 
   assert.equal(auditRows[0].details.includes(customPw), false);
 
   // Login works directly with custom password and no forced password change
-  const customLogin = await login('admin_custom_2', customPw);
+  const customLogin = await login('admin_custom_3', customPw);
   assert.equal(customLogin.user.role, 'admin');
   assert.equal(customLogin.user.mustChangePassword, 0);
 
-  // Attempting to create a 3rd active admin fails (max 2 active)
-  const thirdAttempt = await request('/admins', {
+  // Superadmin can also create a 4th active admin with a temporary password
+  const fourthAdmin = await request('/admins', {
     method: 'POST',
     token: sa.token,
-    body: { name: 'Third Admin', username: 'admin_third', passwordMode: 'temporary' },
+    body: {
+      name: 'Fourth Admin',
+      username: 'admin_temp_4',
+      email: 'temp4@college.edu',
+      passwordMode: 'temporary',
+    },
   });
-  assert.equal(thirdAttempt.status, 400);
-  assert.match(thirdAttempt.data.error, /2 active admins/i);
+  assert.equal(fourthAdmin.status, 201, JSON.stringify(fourthAdmin.data));
+  assert.ok(fourthAdmin.data.temporary_password);
+  assert.equal(fourthAdmin.data.must_change_password, true);
 
-  // Unauthorized regular admin cannot create, edit, reset password, or toggle status of admins
-  assert.equal(
-    (await request('/admins', { method: 'POST', token: customLogin.token, body: { name: 'X', username: 'x_unauth', passwordMode: 'temporary' } })).status,
-    403
-  );
-  assert.equal(
-    (await request(`/admins/${created.data.id}`, { method: 'PUT', token: customLogin.token, body: { name: 'Edited' } })).status,
-    403
-  );
-  assert.equal(
-    (await request(`/admins/${created.data.id}/reset-password`, { method: 'POST', token: customLogin.token, body: { passwordMode: 'temporary' } })).status,
-    403
-  );
-  assert.equal(
-    (await request(`/admins/${created.data.id}/status`, { method: 'PATCH', token: customLogin.token, body: { is_active: false } })).status,
-    403
-  );
+  // Unauthorized users (unauthenticated, regular admin, judge) cannot create, list, edit, reset password, or toggle status of admins
+  assert.equal((await request('/admins', { method: 'POST', body: { name: 'NoAuth', username: 'noauth_admin', passwordMode: 'temporary' } })).status, 401);
+  for (const unauthToken of [customLogin.token, judgeLogin.token]) {
+    assert.equal((await request('/admins', { token: unauthToken })).status, 403);
+    assert.equal(
+      (await request('/admins', { method: 'POST', token: unauthToken, body: { name: 'X', username: 'x_unauth', passwordMode: 'temporary' } })).status,
+      403
+    );
+    assert.equal(
+      (await request(`/admins/${created.data.id}`, { method: 'PUT', token: unauthToken, body: { name: 'Edited' } })).status,
+      403
+    );
+    assert.equal(
+      (await request(`/admins/${created.data.id}/reset-password`, { method: 'POST', token: unauthToken, body: { passwordMode: 'temporary' } })).status,
+      403
+    );
+    assert.equal(
+      (await request(`/admins/${created.data.id}/status`, { method: 'PATCH', token: unauthToken, body: { is_active: false } })).status,
+      403
+    );
+  }
 
-  // List returns created_at and email
+  // List returns all 4 active admins with created_at and email
   const listRes = await request('/admins', { token: sa.token });
   assert.equal(listRes.status, 200);
+  const activeAdmins = listRes.data.filter((a) => Number(a.is_active) === 1);
+  assert.equal(activeAdmins.length >= 4, true, `Expected at least 4 active admins, got ${activeAdmins.length}`);
   const found = listRes.data.find((a) => a.id === created.data.id);
   assert.ok(found);
-  assert.equal(found.email, 'admin2@college.edu');
+  assert.equal(found.email, 'admin3@college.edu');
   assert.ok(found.created_at);
 
   // Edit admin
   const editRes = await request(`/admins/${created.data.id}`, {
     method: 'PUT',
     token: sa.token,
-    body: { name: 'Second Admin Updated', username: 'admin_custom_2b', email: 'admin2b@college.edu', phone: '9876500000' },
+    body: { name: 'Third Admin Updated', username: 'admin_custom_3b', email: 'admin3b@college.edu', phone: '9876500000' },
   });
   assert.equal(editRes.status, 200);
 
   // Duplicate email rejected on edit
-  const createTempAfterDeactivate = await request(`/admins/${created.data.id}/status`, {
+  const dupEmailEdit = await request(`/admins/${created.data.id}`, {
+    method: 'PUT',
+    token: sa.token,
+    body: { email: 'TEMP4@college.edu' },
+  });
+  assert.equal(dupEmailEdit.status, 409);
+
+  // Deactivate admin -> session invalidated immediately
+  const deactivateRes = await request(`/admins/${created.data.id}/status`, {
     method: 'PATCH',
     token: sa.token,
     body: { is_active: false },
   });
-  assert.equal(createTempAfterDeactivate.status, 200);
-  assert.equal(createTempAfterDeactivate.data.is_active, 0);
-
-  // Session invalidated immediately upon deactivation
+  assert.equal(deactivateRes.status, 200);
+  assert.equal(deactivateRes.data.is_active, 0);
   assert.equal((await request('/events', { token: customLogin.token })).status, 401);
 
-  // Deactivating freed a slot -> temporary-password admin can now be created
-  const tempAdminRes = await request('/admins', {
-    method: 'POST',
-    token: sa.token,
-    body: { name: 'Temp Admin', username: 'admin_temp_3', email: 'temp3@college.edu', passwordMode: 'temporary' },
-  });
-  assert.equal(tempAdminRes.status, 201, JSON.stringify(tempAdminRes.data));
-  assert.ok(tempAdminRes.data.temporary_password);
-  assert.equal(tempAdminRes.data.must_change_password, true);
-
-  // Duplicate email rejected
-  const dupEmailEdit = await request(`/admins/${created.data.id}`, {
-    method: 'PUT',
-    token: sa.token,
-    body: { email: 'TEMP3@college.edu' },
-  });
-  assert.equal(dupEmailEdit.status, 409);
-
-  // Cannot reactivate admin_custom_2b while 2 active admins already exist
-  const reactivateBlocked = await request(`/admins/${created.data.id}/status`, {
-    method: 'PATCH',
-    token: sa.token,
-    body: { is_active: true },
-  });
-  assert.equal(reactivateBlocked.status, 400);
-
-  // Deactivate temp admin -> reactivate admin_custom_2b succeeds
-  assert.equal(
-    (await request(`/admins/${tempAdminRes.data.id}/status`, { method: 'PATCH', token: sa.token, body: { is_active: false } })).status,
-    200
-  );
+  // Reactivate succeeds even with multiple other active admins
   const reactivateOk = await request(`/admins/${created.data.id}/status`, {
     method: 'PATCH',
     token: sa.token,
@@ -282,8 +246,8 @@ test('superadmin can create custom-password admin, enforce max 2 active admins, 
   assert.equal(reactivateOk.status, 200);
   assert.equal(reactivateOk.data.is_active, 1);
 
-  // Reset admin_custom_2b to temporary password and verify session invalidation + forced password change
-  const sessionBeforeReset = await login('admin_custom_2b', customPw);
+  // Reset admin_custom_3b to temporary password and verify session invalidation + forced password change
+  const sessionBeforeReset = await login('admin_custom_3b', customPw);
   const resetTemp = await request(`/admins/${created.data.id}/reset-password`, {
     method: 'POST',
     token: sa.token,
@@ -295,7 +259,7 @@ test('superadmin can create custom-password admin, enforce max 2 active admins, 
   assert.equal((await request('/events', { token: sessionBeforeReset.token })).status, 401);
 
   // Login with temporary password forces password change
-  const tempLogin = await login('admin_custom_2b', resetTemp.data.temporary_password);
+  const tempLogin = await login('admin_custom_3b', resetTemp.data.temporary_password);
   assert.equal(tempLogin.user.mustChangePassword, 1);
   const blockedRes = await request('/events', { token: tempLogin.token });
   assert.equal(blockedRes.status, 403);
@@ -321,28 +285,213 @@ test('superadmin can create custom-password admin, enforce max 2 active admins, 
   assert.equal(resetCustom.data.temporary_password, undefined);
   assertNoLeakedSecrets(resetCustom.data, [nextCustomPw]);
   assert.equal((await request('/events', { token: tempLogin.token })).status, 401);
-  const finalLogin = await login('admin_custom_2b', nextCustomPw);
+  const finalLogin = await login('admin_custom_3b', nextCustomPw);
   assert.equal(finalLogin.user.mustChangePassword, 0);
-
-  // Deactivate all extra admins before concurrency test
-  assert.equal((await request(`/admins/${created.data.id}`, { method: 'DELETE', token: sa.token })).status, 200);
 });
 
-test('concurrent admin creation respects maximum of 2 active admins', async () => {
+test('concurrent admin creation supports creating more than 2 active admins without artificial limit', async () => {
   const sa = await login('superadmin', 'Admin@123');
-  const existing = await request('/admins', { token: sa.token });
-  assert.equal(existing.status, 200);
-  const activeAdmins = existing.data.filter((a) => Number(a.is_active) === 1);
-  for (const admin of activeAdmins.slice(1)) {
-    assert.equal(
-      (await request(`/admins/${admin.id}/status`, { method: 'PATCH', token: sa.token, body: { is_active: false } })).status,
-      200
-    );
-  }
   const results = await Promise.all([
-    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Race Admin 1', username: 'race_admin_1', passwordMode: 'temporary' } }),
-    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Race Admin 2', username: 'race_admin_2', passwordMode: 'temporary' } }),
+    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 5', username: 'multi_admin_5', passwordMode: 'temporary' } }),
+    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 6', username: 'multi_admin_6', passwordMode: 'temporary' } }),
   ]);
-  const statuses = results.map((r) => r.status).sort((a, b) => a - b);
-  assert.deepEqual(statuses, [201, 400]);
+  assert.deepEqual(results.map((r) => r.status), [201, 201]);
+
+  const listRes = await request('/admins', { token: sa.token });
+  assert.equal(listRes.status, 200);
+  const activeCount = listRes.data.filter((a) => Number(a.is_active) === 1).length;
+  assert.equal(activeCount >= 6, true, `Expected at least 6 active admins, got ${activeCount}`);
+});
+
+test('admin and superadmin My Account settings manage own username and password safely', async () => {
+  const adminSession1 = await login('admin1', 'Admin@123');
+  const adminSession2 = await login('admin1', 'Admin@123');
+  const saSession1 = await login('superadmin', 'Admin@123');
+  const saSession2 = await login('superadmin', 'Admin@123');
+  const judgeLogin = await login('judge1', 'Judge@123');
+
+  // Unauthenticated and non-admin roles cannot access account settings endpoints
+  assert.equal((await request('/auth/account')).status, 401);
+  assert.equal((await request('/auth/account', { token: judgeLogin.token })).status, 403);
+  assert.equal(
+    (await request('/auth/account', { method: 'PUT', token: judgeLogin.token, body: { username: 'judge_hack' } })).status,
+    403
+  );
+  assert.equal(
+    (await request('/auth/account/password', {
+      method: 'POST',
+      token: judgeLogin.token,
+      body: { currentPassword: 'Judge@123', newPassword: 'NewJudgePass#2026', confirmPassword: 'NewJudgePass#2026' },
+    })).status,
+    403
+  );
+
+  // Admin & Superadmin can view own username without exposing password hashes
+  const adminMe = await request('/auth/account', { token: adminSession1.token });
+  assert.equal(adminMe.status, 200);
+  assert.equal(adminMe.data.username, 'admin1');
+  assert.equal(adminMe.data.role, 'admin');
+  assertNoLeakedSecrets(adminMe.data, ['Admin@123']);
+
+  const saMe = await request('/auth/account', { token: saSession1.token });
+  assert.equal(saMe.status, 200);
+  assert.equal(saMe.data.username, 'superadmin');
+  assert.equal(saMe.data.role, 'superadmin');
+  assertNoLeakedSecrets(saMe.data, ['Admin@123']);
+
+  // Block role/permission escalation or targeting another user's ID
+  assert.equal(
+    (await request('/auth/account', { method: 'PUT', token: adminSession1.token, body: { username: 'admin1_esc', role: 'superadmin' } })).status,
+    403
+  );
+  assert.equal(
+    (await request('/auth/account', { method: 'PUT', token: adminSession1.token, body: { username: 'admin1_perm', permissions: ['all'] } })).status,
+    403
+  );
+  assert.equal(
+    (await request('/auth/account', {
+      method: 'PUT',
+      token: adminSession1.token,
+      body: { username: 'hijacked_sa', userId: saSession1.user.id },
+    })).status,
+    403
+  );
+  assert.equal(
+    (await request('/auth/account/password', {
+      method: 'POST',
+      token: adminSession1.token,
+      body: {
+        userId: saSession1.user.id,
+        currentPassword: 'Admin@123',
+        newPassword: 'AdminOwnPass#2026',
+        confirmPassword: 'AdminOwnPass#2026',
+      },
+    })).status,
+    403
+  );
+
+  // Reject invalid and duplicate usernames (case-insensitive)
+  assert.equal((await request('/auth/account', { method: 'PUT', token: adminSession1.token, body: { username: 'x' } })).status, 400);
+  assert.equal((await request('/auth/account', { method: 'PUT', token: adminSession1.token, body: { username: 'bad user!' } })).status, 400);
+  const dupUsername = await request('/auth/account', {
+    method: 'PUT',
+    token: adminSession1.token,
+    body: { username: 'ADMIN2' },
+  });
+  assert.equal(dupUsername.status, 409);
+
+  // Admin updates own username -> refreshed session works and new username logs in
+  const adminUsernameRes = await request('/auth/account', {
+    method: 'PUT',
+    token: adminSession1.token,
+    body: { username: 'admin_renamed_1' },
+  });
+  assert.equal(adminUsernameRes.status, 200, JSON.stringify(adminUsernameRes.data));
+  assert.equal(adminUsernameRes.data.user.username, 'admin_renamed_1');
+  assert.equal(adminUsernameRes.data.user.role, 'admin');
+  assert.ok(adminUsernameRes.data.token);
+  assert.equal((await request('/auth/me', { token: adminUsernameRes.data.token })).data.username, 'admin_renamed_1');
+  assert.equal((await request('/auth/me', { token: adminSession1.token })).data.username, 'admin_renamed_1');
+
+  const oldUsernameLogin = await request('/auth/login', {
+    method: 'POST',
+    body: { username: 'admin1', password: 'Admin@123' },
+  });
+  assert.equal(oldUsernameLogin.status, 401);
+  await login('admin_renamed_1', 'Admin@123');
+
+  // Admin password change validation: wrong current, mismatch, weak password, same password
+  const wrongCurrent = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'WrongPassword#2026', newPassword: 'AdminUpdated#2026', confirmPassword: 'AdminUpdated#2026' },
+  });
+  assert.equal(wrongCurrent.status, 401);
+
+  const mismatch = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: 'AdminUpdated#2026', confirmPassword: 'MismatchPass#2026' },
+  });
+  assert.equal(mismatch.status, 400);
+
+  const missingConfirm = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: 'AdminUpdated#2026' },
+  });
+  assert.equal(missingConfirm.status, 400);
+
+  const weakPw = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: 'weak', confirmPassword: 'weak' },
+  });
+  assert.equal(weakPw.status, 400);
+
+  const samePw = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: 'Admin@123', confirmPassword: 'Admin@123' },
+  });
+  assert.equal(samePw.status, 400);
+
+  // Valid admin password change keeps current session alive and invalidates other active sessions
+  const newAdminPw = 'AdminUpdatedStrong#2026';
+  const adminPwChange = await request('/auth/account/password', {
+    method: 'POST',
+    token: adminUsernameRes.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: newAdminPw, confirmPassword: newAdminPw },
+  });
+  assert.equal(adminPwChange.status, 200);
+  assertNoLeakedSecrets(adminPwChange.data, ['Admin@123', newAdminPw]);
+  assert.equal((await request('/auth/account', { token: adminUsernameRes.data.token })).status, 200);
+  assert.equal((await request('/auth/account', { token: adminSession2.token })).status, 401);
+
+  // Old password rejected, new password succeeds
+  assert.equal(
+    (await request('/auth/login', { method: 'POST', body: { username: 'admin_renamed_1', password: 'Admin@123' } })).status,
+    401
+  );
+  await login('admin_renamed_1', newAdminPw);
+
+  // Audit log records admin username & password changes without plain-text passwords
+  const { rows: adminAudits } = await pool.query(
+    `SELECT action, details FROM audit_logs WHERE user_id = $1 ORDER BY id DESC LIMIT 5`,
+    [adminSession1.user.id]
+  );
+  assert.ok(adminAudits.some((r) => r.action === 'UPDATE_USERNAME' && r.details.includes('admin_renamed_1')));
+  assert.ok(adminAudits.some((r) => r.action === 'CHANGE_PASSWORD'));
+  for (const row of adminAudits) {
+    assert.equal(row.details.includes(newAdminPw), false);
+    assert.equal(row.details.includes('Admin@123'), false);
+  }
+
+  // Superadmin updates own username and password safely
+  const saRename = await request('/auth/account', {
+    method: 'PUT',
+    token: saSession1.token,
+    body: { username: 'superadmin_updated' },
+  });
+  assert.equal(saRename.status, 200);
+  assert.equal(saRename.data.user.username, 'superadmin_updated');
+  assert.equal(saRename.data.user.role, 'superadmin');
+
+  const newSaPw = 'SuperAdminStrong#2026';
+  const saPwChange = await request('/auth/account/password', {
+    method: 'POST',
+    token: saRename.data.token,
+    body: { currentPassword: 'Admin@123', newPassword: newSaPw, confirmPassword: newSaPw },
+  });
+  assert.equal(saPwChange.status, 200);
+  assert.equal((await request('/auth/account', { token: saRename.data.token })).status, 200);
+  assert.equal((await request('/auth/account', { token: saSession2.token })).status, 401);
+  const saRelogin = await login('superadmin_updated', newSaPw);
+  assert.equal(saRelogin.user.role, 'superadmin');
+
+  // Verify database hash changed and isn't plain text
+  const { rows: saUserRows } = await pool.query('SELECT password_hash, role FROM users WHERE id = $1', [saSession1.user.id]);
+  assert.equal(saUserRows[0].role, 'superadmin');
+  assert.notEqual(saUserRows[0].password_hash, newSaPw);
+  assert.equal(await bcrypt.compare(newSaPw, saUserRows[0].password_hash), true);
 });

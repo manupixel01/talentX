@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const MAX_ACTIVE_ADMINS = 2;
 const LEGACY_SHARED_PASSWORDS = new Set([
   '123',
   'admin@123',
@@ -736,7 +735,6 @@ export function AdminsPage() {
 
   const admins = data || [];
   const activeCount = admins.filter((a) => Boolean(a.is_active)).length;
-  const remainingSlots = Math.max(0, MAX_ACTIVE_ADMINS - activeCount);
 
   return (
     <div className="space-y-6">
@@ -744,19 +742,16 @@ export function AdminsPage() {
         <div>
           <h2 className="text-2xl font-bold">Administrators</h2>
           <p className="text-sm text-gray-500 mt-0.5">
-            Active Admins: <span className="font-semibold text-gray-900">{activeCount} / {MAX_ACTIVE_ADMINS}</span>
+            Active Admins: <span className="font-semibold text-gray-900">{activeCount}</span>
             {' · '}
-            <span className={remainingSlots === 0 ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium'}>
-              {remainingSlots} active {remainingSlots === 1 ? 'slot' : 'slots'} available
-            </span>
+            <span>{admins.length} total</span>
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowModal({ show: true })}
-          disabled={remainingSlots === 0}
-          title={remainingSlots === 0 ? `Maximum limit of ${MAX_ACTIVE_ADMINS} active admins reached` : 'Add new administrator'}
-          className="btn-primary flex items-center gap-2 disabled:opacity-50"
+          title="Add new administrator"
+          className="btn-primary flex items-center gap-2"
         >
           <UserPlus size={16} /> Add Admin
         </button>
@@ -820,8 +815,8 @@ export function AdminsPage() {
                           <button
                             type="button"
                             onClick={() => statusMut.mutate({ id: a.id, is_active: true })}
-                            disabled={remainingSlots === 0 || statusMut.isPending}
-                            title={remainingSlots === 0 ? `Maximum limit of ${MAX_ACTIVE_ADMINS} active admins reached` : `Activate ${a.name}`}
+                            disabled={statusMut.isPending}
+                            title={`Activate ${a.name}`}
                             aria-label={`Activate ${a.name}`}
                             className="btn-sm btn-primary inline-flex items-center gap-1 disabled:opacity-50"
                           >

@@ -343,10 +343,42 @@ router.post('/logout', authenticateToken, async (req: any, res: Response) => {
   }
 });
 
+const USERNAME_REGEX = /^[A-Za-z0-9_.-]{2,64}$/;
+
+function rejectForbiddenSelfAccountFields(body: any, currentUserId: number): string | null {
+  if (!body || typeof body !== 'object') return null;
+  if (
+    body.role !== undefined ||
+    body.permissions !== undefined ||
+    body.is_active !== undefined ||
+    body.isActive !== undefined ||
+    body.approval_status !== undefined ||
+    body.must_change_password !== undefined ||
+    body.mustChangePassword !== undefined
+  ) {
+    return 'Cannot modify role, permissions, or account status';
+  }
+  const suppliedId = body.userId ?? body.user_id ?? body.id;
+  if (suppliedId !== undefined && Number(suppliedId) !== currentUserId) {
+    return 'Cannot modify another user account';
+  }
+  return null;
+}
+
 router.post('/change-password', authenticateToken, async (req: any, res: Response) => {
   const { currentPassword, newPassword } = req.body || {};
+  const hasConfirm = req.body?.confirmPassword !== undefined || req.body?.confirm_password !== undefined;
+  const rawConfirm =
+    req.body?.confirmPassword !== undefined
+      ? req.body.confirmPassword
+      : req.body?.confirm_password !== undefined
+        ? req.body.confirm_password
+        : undefined;
   if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
     return res.status(400).json({ error: 'Current and new passwords are required' });
+  }
+  if (hasConfirm && rawConfirm !== newPassword) {
+    return res.status(400).json({ error: 'Passwords do not match' });
   }
   const strengthError = validatePasswordStrength(newPassword);
   if (strengthError) {
@@ -382,6 +414,188 @@ router.post('/change-password', authenticateToken, async (req: any, res: Respons
     res.json({ success: true, message: 'Password updated' });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+router.get('/account', authenticateToken, requireAdmin, async (req: any, res: Response) => {
+  try {
+    const userId = Number(req.user.id);
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        is_active: true,
+        must_change_password: true,
+        created_at: true,
+        admin: { select: { name: true, email: true, phone: true } },
+      },
+    });
+    if (!user || (user.role !== 'admin' && user.role !== 'superadmin')) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    res.json({
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      name: user.admin?.name || user.username,
+      email: user.admin?.email || null,
+      phone: user.admin?.phone || null,
+      mustChangePassword: user.must_change_password ? 1 : 0,
+      created_at: user.created_at,
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message || 'Failed to load account settings' });
+  }
+});
+
+router.put('/account', authenticateToken, requireAdmin, async (req: any, res: Response) => {
+  const userId = Number(req.user.id);
+  const forbidden = rejectForbiddenSelfAccountFields(req.body, userId);
+  if (forbidden) return res.status(403).json({ error: forbidden });
+
+  const cleanUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  if (!cleanUsername) {
+    return res.status(400).json({ error: 'Username is required' });
+  }
+  if (!USERNAME_REGEX.test(cleanUsername)) {
+    return res.status(400).json({
+      error: 'Username must be 2–64 characters using letters, numbers, dots, underscores, or hyphens',
+    });
+  }
+
+  try {
+    const current = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        role: true,
+        must_change_password: true,
+        admin: { select: { name: true } },
+      },
+    });
+    if (!current || (current.role !== 'admin' && current.role !== 'superadmin')) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const existingDup = await prisma.user.findFirst({
+      where: {
+        username: { equals: cleanUsername, mode: 'insensitive' },
+        NOT: { id: userId },
+      },
+      select: { id: true },
+    });
+    if (existingDup) {
+      return res.status(409).json({ error: 'Username is already taken' });
+    }
+
+    const changed = cleanUsername !== current.username;
+    const sessionId = String(req.user.jti);
+    const expiresAtMs = BigInt(Date.now() + 7 * 86400000);
+
+    await prisma.$transaction(async (tx) => {
+      if (changed) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { username: cleanUsername },
+        });
+        await tx.session.updateMany({
+          where: { id: sessionId, user_id: userId },
+          data: { expires_at: expiresAtMs },
+        });
+        await logAction(
+          userId,
+          'UPDATE_USERNAME',
+          'user',
+          String(userId),
+          `Updated own username from ${current.username} to ${cleanUsername}`,
+          tx
+        );
+      }
+    });
+
+    const payload = {
+      id: current.id,
+      username: cleanUsername,
+      role: current.role,
+      name: current.admin?.name || cleanUsername,
+      mustChangePassword: current.must_change_password ? 1 : 0,
+    };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d', jwtid: sessionId });
+
+    res.json({
+      success: true,
+      message: changed ? 'Username updated' : 'Username unchanged',
+      token,
+      user: payload,
+    });
+  } catch (e: any) {
+    if (isUniqueViolation(e)) {
+      return res.status(409).json({ error: 'Username is already taken' });
+    }
+    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message || 'Failed to update username' });
+  }
+});
+
+router.post('/account/password', authenticateToken, requireAdmin, async (req: any, res: Response) => {
+  const userId = Number(req.user.id);
+  const forbidden = rejectForbiddenSelfAccountFields(req.body, userId);
+  if (forbidden) return res.status(403).json({ error: forbidden });
+
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  const rawConfirm =
+    req.body?.confirmPassword !== undefined ? req.body.confirmPassword : req.body?.confirm_password;
+  const confirmPassword = typeof rawConfirm === 'string' ? rawConfirm : '';
+
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    return res.status(400).json({ error: 'Current password, new password, and confirmation are required' });
+  }
+  if (confirmPassword !== newPassword) {
+    return res.status(400).json({ error: 'Passwords do not match' });
+  }
+  const strengthError = validatePasswordStrength(newPassword);
+  if (strengthError) {
+    return res.status(400).json({ error: strengthError });
+  }
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ error: 'Choose a password different from your current password' });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, password_hash: true },
+    });
+    if (!user || (user.role !== 'admin' && user.role !== 'superadmin')) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
+      return res.status(401).json({ error: 'Invalid current password' });
+    }
+
+    const hash = await hashPassword(newPassword);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          password_hash: hash,
+          must_change_password: false,
+          failed_login_attempts: 0,
+          locked_until: null,
+        },
+      });
+      await tx.session.deleteMany({
+        where: { user_id: userId, NOT: { id: String(req.user.jti) } },
+      });
+      await logAction(userId, 'change_password', 'user', String(userId), 'Account owner changed password', tx);
+    });
+
+    res.json({ success: true, message: 'Password updated and other active sessions invalidated' });
+  } catch (e: any) {
+    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message || 'Failed to update password' });
   }
 });
 
