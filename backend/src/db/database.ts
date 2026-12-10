@@ -124,14 +124,23 @@ export type EnsureOwnerResult =
   | { status: 'conflict'; conflictRole: string; resolution: string };
 
 export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
-  const initialPassword = process.env.OWNER_INITIAL_PASSWORD || '';
-  if (!initialPassword) return { status: 'skipped' };
+  const rawPassword = process.env.OWNER_INITIAL_PASSWORD ?? '';
+  const initialPassword = rawPassword.replace(/[\r\n]+$/, '');
+  if (!initialPassword.trim()) {
+    console.info('[OWNER BOOTSTRAP] OWNER_INITIAL_PASSWORD is not configured; skipping owner account provisioning.');
+    return { status: 'skipped' };
+  }
 
   const existingOwner = await prisma.user.findFirst({
     where: { role: 'owner' },
     select: { id: true, username: true },
   });
-  if (existingOwner) return { status: 'exists' };
+  if (existingOwner) {
+    console.info(
+      `[OWNER BOOTSTRAP] Owner account "${existingOwner.username}" already exists; leaving credentials unchanged.`
+    );
+    return { status: 'exists' };
+  }
 
   const conflictingUser = await prisma.user.findFirst({
     where: { username: { equals: OWNER_USERNAME, mode: 'insensitive' } },
@@ -147,6 +156,7 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
 
   const strengthError = validatePasswordStrength(initialPassword);
   if (strengthError) {
+    console.error(`[OWNER BOOTSTRAP ERROR] OWNER_INITIAL_PASSWORD rejected: ${strengthError}`);
     throw new Error(`OWNER_INITIAL_PASSWORD is invalid: ${strengthError}`);
   }
 
@@ -188,6 +198,9 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
       },
     });
   });
+  console.info(
+    `[OWNER BOOTSTRAP] Provisioned initial owner account "${OWNER_USERNAME}" (must change password on first login).`
+  );
   return { status: 'created' };
 }
 

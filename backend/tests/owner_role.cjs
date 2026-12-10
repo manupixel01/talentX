@@ -104,13 +104,25 @@ test('owner login works via auth API, enforces first-login password change, pres
   assert.equal(unlocked.user.role, 'owner');
   assert.equal(unlocked.user.mustChangePassword, 0);
 
-  // Re-running initDB does NOT overwrite or reset existing owner password
+  // Re-running initDB does NOT overwrite or reset existing owner password or existing accounts/data
   const db = require('../dist/db/database');
+  const beforeAdminRes = await pool.query(
+    `SELECT id, username, role, password_hash FROM users WHERE username IN ('superadmin', 'admin1', 'admin2') ORDER BY id`
+  );
+  const existsRes = await db.ensureOwnerAccount();
+  assert.equal(existsRes.status, 'exists');
   await db.initDB();
   await login('amanpixel01', ownerFinalPw);
+  const afterAdminRes = await pool.query(
+    `SELECT id, username, role, password_hash FROM users WHERE username IN ('superadmin', 'admin1', 'admin2') ORDER BY id`
+  );
+  assert.deepEqual(afterAdminRes.rows, beforeAdminRes.rows, 'Existing accounts must remain untouched across owner bootstrap');
 
-  // Normal student login still works cleanly and cannot access owner routes
+  // Normal student, admin, and superadmin login still work cleanly and cannot access owner routes
   const sa = await login('superadmin', 'Admin@123');
+  const normalAdmin = await login('admin1', 'Admin@123');
+  assert.equal(normalAdmin.user.role, 'admin');
+  assert.equal((await request('/dashboard', { token: normalAdmin.token })).status, 200);
   const stuCreate = await request('/students', {
     method: 'POST',
     token: sa.token,
@@ -135,6 +147,7 @@ test('owner login works via auth API, enforces first-login password change, pres
   );
   const stuLogin = await login('OWNERSTU001', stuPw);
   assert.equal(stuLogin.user.role, 'student');
+  assert.equal((await request('/students/me', { token: stuLogin.token })).status, 200);
   assert.equal((await request('/owner/overview', { token: stuLogin.token })).status, 403);
   assert.equal((await request('/admins', { token: stuLogin.token })).status, 403);
 });
@@ -349,4 +362,14 @@ test('ensureOwnerAccount refuses to promote or overwrite conflicting non-owner a
   assert.equal(rows.length, 1);
   assert.equal(rows[0].role, 'student');
   assert.equal(rows[0].password_hash, '$2b$12$existingHashDoNotOverwrite000000000000000000000000000000');
+
+  // Missing OWNER_INITIAL_PASSWORD safely skips provisioning without modifying existing users
+  const prevEnv = process.env.OWNER_INITIAL_PASSWORD;
+  delete process.env.OWNER_INITIAL_PASSWORD;
+  try {
+    const skippedRes = await db.ensureOwnerAccount();
+    assert.equal(skippedRes.status, 'skipped');
+  } finally {
+    if (prevEnv !== undefined) process.env.OWNER_INITIAL_PASSWORD = prevEnv;
+  }
 });
