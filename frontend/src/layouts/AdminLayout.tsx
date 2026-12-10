@@ -1,6 +1,6 @@
 import React, { Suspense, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, LayoutDashboard, Users, UserCog, UserRound, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
+import { LogOut, LayoutDashboard, Users, UserCog, UserRound, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, ShieldCheck, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
@@ -27,6 +27,7 @@ const ReportsPage = lazyNamed(() => import('../pages/admin/ReportsPage'), 'Repor
 const AuditLogPage = lazyNamed(() => import('../pages/admin/AuditLogPage'), 'AuditLogPage');
 const SettingsPage = lazyNamed(() => import('../pages/admin/SettingsPage'), 'SettingsPage');
 const AdminAccountPage = lazyNamed(() => import('../pages/admin/AccountPage'), 'AdminAccountPage');
+const OwnerRolesPage = lazyNamed(() => import('../pages/owner/OwnerRolesPage'), 'OwnerRolesPage');
 const InstructionsPage = lazyNamed(() => import('../pages/InstructionsPage'), 'InstructionsPage');
 const StudentAccountApprovalsPage = lazyNamed(() => import('../pages/admin/StudentAccountApprovalsPage'), 'StudentAccountApprovalsPage');
 const SportsTeamsPage = lazyNamed(() => import('../pages/SportsTeamsPage'), 'SportsTeamsPage');
@@ -36,14 +37,15 @@ const DepartmentLeaderboardPage = lazyNamed(() => import('../pages/DepartmentLea
 const EventCalendarPage = lazyNamed(() => import('../pages/EventCalendarPage'), 'EventCalendarPage');
 const NotFoundPage = lazyNamed(() => import('../pages/NotFoundPage'), 'NotFoundPage');
 
-export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) {
+export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | 'admin' }) {
   const [moreOpen, setMoreOpen] = useState(false);
   useScrollLock(moreOpen);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
   const base = `/${role}`;
-  const isSuperAdmin = role === 'superadmin';
+  const isOwner = role === 'owner';
+  const isSuperAdmin = role === 'superadmin' || role === 'owner';
 
   const handleLogout = async () => {
     try { await api.post('/auth/logout'); } catch {}
@@ -57,6 +59,7 @@ export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) 
     { to: `${base}/students`, label: 'Students', icon: Users },
     { to: `${base}/student-approvals`, label: 'Student Account Requests', icon: UserCog },
     { to: `${base}/instructions`, label: 'Instructions', icon: BookOpen },
+    ...(isOwner ? [{ to: `${base}/owner-roles`, label: 'Superadmins & Admins', icon: ShieldCheck }] : []),
     ...(isSuperAdmin ? [{ to: `${base}/admins`, label: 'Admins', icon: UserCog }] : []),
     { to: `${base}/tutors`, label: 'Department Tutors', icon: UserCog },
     { to: `${base}/judges`, label: 'Judges', icon: Gavel },
@@ -92,7 +95,7 @@ export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) 
           </div>
           <div>
             <p className="font-bold text-sm leading-tight">Sports & Arts</p>
-            <p className="text-xs text-gray-400">{isSuperAdmin ? 'Super Admin' : 'Admin'}</p>
+            <p className="text-xs text-gray-400">{isOwner ? 'Owner' : isSuperAdmin ? 'Super Admin' : 'Admin'}</p>
           </div>
         </div>
       </div>
@@ -160,6 +163,7 @@ export default function AdminLayout({ role }: { role: 'superadmin' | 'admin' }) 
             <Route path="reports" element={<ReportsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="audit" element={<AuditLogPage />} />
+            {isOwner && <Route path="owner-roles" element={<OwnerRolesPage />} />}
             {isSuperAdmin && <Route path="settings" element={<SettingsPage />} />}
             <Route path="account" element={<AdminAccountPage />} />
             <Route path="*" element={<NotFoundPage embedded />} />

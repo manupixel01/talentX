@@ -12,7 +12,7 @@ const USERNAME_REGEX = /^[A-Za-z0-9_.-]{2,64}$/;
 interface AccountInfo {
   id: number;
   username: string;
-  role: 'superadmin' | 'admin';
+  role: 'owner' | 'superadmin' | 'admin';
   name: string;
   email?: string | null;
   phone?: string | null;
@@ -182,7 +182,7 @@ export function AdminAccountPage() {
           </div>
           <span className="badge badge-blue inline-flex items-center gap-1">
             <ShieldCheck size={12} />
-            {account.role === 'superadmin' ? 'Super Admin' : 'Admin'}
+            {account.role === 'owner' ? 'Owner' : account.role === 'superadmin' ? 'Super Admin' : 'Admin'}
           </span>
         </div>
 

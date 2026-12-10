@@ -22,7 +22,7 @@ export function NotificationsPage() {
   const [targetRole, setTargetRole] = useState('all');
   const [departmentCode, setDepartmentCode] = useState('');
 
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'owner';
 
   const { data, isLoading } = useQuery({
     queryKey: ['notifications-list', page, unreadOnly],

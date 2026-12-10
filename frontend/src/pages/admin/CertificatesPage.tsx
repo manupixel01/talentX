@@ -57,7 +57,7 @@ function IssueCertModal({ onClose }: { onClose: () => void }) {
               <option value="first">1st Place</option>
               <option value="second">2nd Place</option>
               <option value="third">3rd Place</option>
-              {user?.role === 'superadmin' && <option value="special">Special Award</option>}
+              {(user?.role === 'superadmin' || user?.role === 'owner') && <option value="special">Special Award</option>}
             </select>
           </div>
         </div>

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import { prisma, pool, isUniqueViolation, isRosterLockedError } from '../db/database';
-import { authenticateToken, requireAdmin } from '../middleware/auth';
+import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { JWT_SECRET } from '../config';
@@ -125,7 +125,7 @@ router.post('/login', async (req: any, res: Response) => {
     const effectiveRole = tutorProfile ? 'tutor' : user.role;
     let name = tutorProfile?.name || user.username;
 
-    if (effectiveRole === 'superadmin' || effectiveRole === 'admin') {
+    if (effectiveRole === 'owner' || effectiveRole === 'superadmin' || effectiveRole === 'admin') {
       const p = await prisma.admin.findUnique({ where: { user_id: user.id }, select: { name: true } });
       if (p) name = p.name;
     } else if (effectiveRole === 'judge') {
@@ -432,7 +432,7 @@ router.get('/account', authenticateToken, requireAdmin, async (req: any, res: Re
         admin: { select: { name: true, email: true, phone: true } },
       },
     });
-    if (!user || (user.role !== 'admin' && user.role !== 'superadmin')) {
+    if (!user || !isAdminEquivalentRole(user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     res.json({
@@ -476,7 +476,7 @@ router.put('/account', authenticateToken, requireAdmin, async (req: any, res: Re
         admin: { select: { name: true } },
       },
     });
-    if (!current || (current.role !== 'admin' && current.role !== 'superadmin')) {
+    if (!current || !isAdminEquivalentRole(current.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -569,7 +569,7 @@ router.post('/account/password', authenticateToken, requireAdmin, async (req: an
       where: { id: userId },
       select: { id: true, role: true, password_hash: true },
     });
-    if (!user || (user.role !== 'admin' && user.role !== 'superadmin')) {
+    if (!user || !isAdminEquivalentRole(user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
@@ -609,7 +609,11 @@ router.post('/admin-reset-password/:userId', authenticateToken, requireAdmin, as
       prisma.tutor.findUnique({ where: { user_id: userId }, select: { id: true } }),
     ]);
     if (!target) return res.status(404).json({ error: 'User not found' });
-    if (target.role === 'superadmin' || (!targetTutor && target.role === 'admin' && req.user.role !== 'superadmin')) {
+    if (
+      target.role === 'owner' ||
+      (target.role === 'superadmin' && req.user.role !== 'owner') ||
+      (!targetTutor && target.role === 'admin' && !isSuperAdminOrOwner(req.user.role))
+    ) {
       return res.status(403).json({ error: 'Cannot reset this privileged account' });
     }
 

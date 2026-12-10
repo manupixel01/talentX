@@ -133,7 +133,7 @@ router.post('/announce', authenticateToken, requireAdmin, async (req: any, res) 
       );
       userIds = rows.map((r) => r.id);
     } else {
-      const rows = await prisma.user.findMany({ where: { is_active: true }, select: { id: true } });
+      const rows = await prisma.user.findMany({ where: { is_active: true, role: { not: 'owner' } }, select: { id: true } });
       userIds = rows.map((r) => r.id);
     }
 

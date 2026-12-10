@@ -274,7 +274,7 @@ router.get('/event/:eventId/judge-status', requireAdmin, async (req: any, res) =
 router.get('/event/:eventId', async (req: any, res) => {
   const eventId = Number(req.params.eventId);
   if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'Invalid event ID' });
-  if (!['admin', 'superadmin', 'judge'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+  if (!['admin', 'superadmin', 'owner', 'judge'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
   try {
     if (req.user.role === 'judge' && !(await assignedJudge(req.user.id, eventId))) {
       return res.status(403).json({ error: 'Not assigned' });

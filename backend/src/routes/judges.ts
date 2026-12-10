@@ -76,7 +76,7 @@ router.get('/available-users', authenticateToken, requireAdmin, async (_req, res
     const { rows } = await pool.query(
       `SELECT id, username, email, username AS name, role
        FROM users
-       WHERE role NOT IN ('admin', 'superadmin', 'student')
+       WHERE role NOT IN ('admin', 'superadmin', 'owner', 'student')
          AND is_active = true
          AND id NOT IN (SELECT user_id FROM judges)`
     );
@@ -285,7 +285,7 @@ async function handleJudgePasswordReset(req: any, res: express.Response) {
     if (!judge || !judge.user) {
       return res.status(404).json({ error: 'Judge not found' });
     }
-    if (judge.user.role === 'superadmin' || judge.user.role === 'admin') {
+    if (judge.user.role === 'owner' || judge.user.role === 'superadmin' || judge.user.role === 'admin') {
       return res.status(403).json({ error: 'Cannot reset this privileged account' });
     }
 

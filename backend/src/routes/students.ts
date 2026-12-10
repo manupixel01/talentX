@@ -248,7 +248,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
     const student = serializeStudentRow(rows[0]);
     if (!student) return res.status(404).json({ error: 'Student not found' });
 
-    if (!['student', 'tutor', 'admin', 'superadmin'].includes(req.user.role)) {
+    if (!['student', 'tutor', 'admin', 'superadmin', 'owner'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (req.user.role === 'tutor' && (!req.user.departmentCode || student.department_code !== req.user.departmentCode)) {

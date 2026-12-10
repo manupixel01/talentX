@@ -9,16 +9,16 @@ import toast from 'react-hot-toast';
 import { VirtualTableBody } from '../../components/ui/VirtualTableBody';
 
 const allReportTypes = [
-  { id: 'department-participation', label: 'Department Participation', roles: ['superadmin', 'admin', 'tutor'] },
-  { id: 'team-stats', label: 'Sports Team Stats', roles: ['superadmin', 'admin', 'tutor'] },
-  { id: 'tournament-results', label: 'Tournament Results', roles: ['superadmin', 'admin', 'tutor'] },
-  { id: 'student-performance', label: 'Student Performance', roles: ['superadmin', 'admin', 'tutor'] },
-  { id: 'points', label: 'Points Leaderboard', roles: ['superadmin', 'admin', 'tutor'] },
-  { id: 'students', label: 'Students', roles: ['superadmin', 'admin'] },
-  { id: 'events', label: 'Events', roles: ['superadmin', 'admin'] },
-  { id: 'results', label: 'Event Results', roles: ['superadmin', 'admin'] },
-  { id: 'certificates', label: 'Certificates', roles: ['superadmin', 'admin'] },
-  { id: 'judges', label: 'Judges', roles: ['superadmin', 'admin'] },
+  { id: 'department-participation', label: 'Department Participation', roles: ['owner', 'superadmin', 'admin', 'tutor'] },
+  { id: 'team-stats', label: 'Sports Team Stats', roles: ['owner', 'superadmin', 'admin', 'tutor'] },
+  { id: 'tournament-results', label: 'Tournament Results', roles: ['owner', 'superadmin', 'admin', 'tutor'] },
+  { id: 'student-performance', label: 'Student Performance', roles: ['owner', 'superadmin', 'admin', 'tutor'] },
+  { id: 'points', label: 'Points Leaderboard', roles: ['owner', 'superadmin', 'admin', 'tutor'] },
+  { id: 'students', label: 'Students', roles: ['owner', 'superadmin', 'admin'] },
+  { id: 'events', label: 'Events', roles: ['owner', 'superadmin', 'admin'] },
+  { id: 'results', label: 'Event Results', roles: ['owner', 'superadmin', 'admin'] },
+  { id: 'certificates', label: 'Certificates', roles: ['owner', 'superadmin', 'admin'] },
+  { id: 'judges', label: 'Judges', roles: ['owner', 'superadmin', 'admin'] },
 ];
 
 export function ReportsPage() {

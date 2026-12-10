@@ -15,7 +15,7 @@ export function SportsTeamsPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
   const isStudent = user?.role === 'student';
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'owner';
   const isTutor = user?.role === 'tutor';
 
   const [page, setPage] = useState(1);

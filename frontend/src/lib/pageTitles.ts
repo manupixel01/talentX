@@ -9,6 +9,7 @@ const EXACT_TITLES: Record<string, string> = {
 };
 
 const ROLE_LABELS: Record<string, string> = {
+  owner: 'Owner',
   superadmin: 'Super Admin',
   admin: 'Admin',
   judge: 'Judge',
@@ -21,6 +22,7 @@ const SECTION_LABELS: Record<string, string> = {
   students: 'Students',
   'student-approvals': 'Student Account Requests',
   admins: 'Administrators',
+  'owner-roles': 'Superadmins & Admins',
   tutors: 'Department Tutors',
   judges: 'Judges',
   categories: 'Categories',

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { User } from '../types';
 import { queryClient } from '../lib/queryClient';
 
-const VALID_ROLES = new Set(['superadmin', 'admin', 'judge', 'student', 'tutor']);
+const VALID_ROLES = new Set(['owner', 'superadmin', 'admin', 'judge', 'student', 'tutor']);
 
 function isTokenExpired(token: string | null): boolean {
   if (!token) return true;

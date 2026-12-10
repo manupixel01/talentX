@@ -64,7 +64,7 @@ async function hydrateTeam(team: any) {
 }
 
 async function canManageTeam(user: any, team: any): Promise<boolean> {
-  if (user.role === 'admin' || user.role === 'superadmin') return true;
+  if (user.role === 'admin' || user.role === 'superadmin' || user.role === 'owner') return true;
   if (user.role === 'tutor') return Boolean(user.departmentCode && user.departmentCode === team.department_code);
   if (user.role === 'student') {
     const me = await getStudentByUserId(user.id);
@@ -143,7 +143,7 @@ router.get('/my-invitations', authenticateToken, requireStudent, async (req: any
 });
 
 router.get('/lookup-prn/:prn', authenticateToken, async (req: any, res) => {
-  if (!['student', 'tutor', 'admin', 'superadmin'].includes(req.user.role)) {
+  if (!['student', 'tutor', 'admin', 'superadmin', 'owner'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   const prn = String(req.params.prn || '').trim();
@@ -212,7 +212,7 @@ router.get('/', authenticateToken, async (req: any, res) => {
       conditions.push(`(t.name ILIKE $${idx} OR t.sport ILIKE $${idx} OR sc.name ILIKE $${idx} OR sc.prn ILIKE $${idx})`);
     }
 
-    if (!['admin', 'superadmin', 'tutor', 'student'].includes(req.user.role)) {
+    if (!['admin', 'superadmin', 'owner', 'tutor', 'student'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (req.user.role === 'tutor') {
@@ -262,7 +262,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
     const team = rows[0];
     if (!team) return res.status(404).json({ error: 'Team not found' });
 
-    if (!['admin', 'superadmin', 'tutor', 'student'].includes(req.user.role)) {
+    if (!['admin', 'superadmin', 'owner', 'tutor', 'student'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (req.user.role === 'tutor' && team.department_code !== req.user.departmentCode) {
@@ -282,7 +282,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
 });
 
 router.post('/', authenticateToken, async (req: any, res) => {
-  if (!['student', 'tutor', 'admin', 'superadmin'].includes(req.user.role)) {
+  if (!['student', 'tutor', 'admin', 'superadmin', 'owner'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -318,7 +318,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
       captain = me;
     } else {
       const requestedDept = typeof department_code === 'string' ? department_code.trim().toUpperCase() : '';
-      if (!['admin', 'superadmin', 'tutor', 'student'].includes(req.user.role)) {
+      if (!['admin', 'superadmin', 'owner', 'tutor', 'student'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (req.user.role === 'tutor') {
@@ -458,7 +458,7 @@ router.put('/:id', authenticateToken, async (req: any, res) => {
 
     let nextCaptainId = team.captain_student_id;
     let newCaptainUserId: number | null = null;
-    if (typeof captain_prn === 'string' && captain_prn.trim() && ['admin', 'superadmin', 'tutor'].includes(req.user.role)) {
+    if (typeof captain_prn === 'string' && captain_prn.trim() && ['admin', 'superadmin', 'owner', 'tutor'].includes(req.user.role)) {
       const { rows } = await pool.query(
         `SELECT s.id, s.user_id, s.department_code
          FROM students s
@@ -485,7 +485,7 @@ router.put('/:id', authenticateToken, async (req: any, res) => {
     const nextName = typeof name === 'string' && name.trim() ? name.trim() : team.name;
     const nextAllowLeave = allow_member_leave !== undefined ? Boolean(allow_member_leave) : team.allow_member_leave;
     const nextStatus =
-      (status === 'active' || status === 'inactive') && ['admin', 'superadmin', 'tutor'].includes(req.user.role)
+      (status === 'active' || status === 'inactive') && ['admin', 'superadmin', 'owner', 'tutor'].includes(req.user.role)
         ? status
         : team.status;
 

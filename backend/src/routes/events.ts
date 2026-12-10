@@ -196,7 +196,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
       }
     }
 
-    const canViewRoster = ['admin', 'superadmin'].includes(req.user.role) || (req.user.role === 'judge' && isAssignedJudge);
+    const canViewRoster = ['admin', 'superadmin', 'owner'].includes(req.user.role) || (req.user.role === 'judge' && isAssignedJudge);
 
     if (canViewRoster) {
       const [judgesRes, partsRes] = await Promise.all([

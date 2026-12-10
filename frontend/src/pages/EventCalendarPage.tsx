@@ -29,7 +29,7 @@ function toIsoDate(d: Date): string {
 export function EventCalendarPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'owner';
 
   const [view, setView] = useState<'month' | 'week' | 'agenda'>('month');
   const [cursorDate, setCursorDate] = useState(() => new Date());

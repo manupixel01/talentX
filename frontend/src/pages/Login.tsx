@@ -366,6 +366,7 @@ export default function Login() {
       return;
     }
     const routes: Record<string, string> = {
+      owner: '/owner',
       superadmin: '/superadmin',
       admin: '/admin',
       judge: '/judge',

@@ -15,7 +15,7 @@ const TutorLayout = lazy(() => import('./layouts/TutorLayout'));
 const VerifyCertificatePage = lazyNamed(() => import('./pages/VerifyCertificatePage'), 'VerifyCertificatePage');
 const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 
-const VALID_ROLES = new Set(['superadmin', 'admin', 'judge', 'student', 'tutor']);
+const VALID_ROLES = new Set(['owner', 'superadmin', 'admin', 'judge', 'student', 'tutor']);
 
 class AppErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -108,14 +108,20 @@ export default function App() {
           <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
           <Route path="/change-password" element={<ForcePasswordChange />} />
 
+          <Route path="/owner/*" element={
+            <PrivateRoute allowedRoles={['owner']}>
+              <AdminLayout role="owner" />
+            </PrivateRoute>
+          } />
+
           <Route path="/superadmin/*" element={
-            <PrivateRoute allowedRoles={['superadmin']}>
+            <PrivateRoute allowedRoles={['superadmin', 'owner']}>
               <AdminLayout role="superadmin" />
             </PrivateRoute>
           } />
 
           <Route path="/admin/*" element={
-            <PrivateRoute allowedRoles={['admin', 'superadmin']}>
+            <PrivateRoute allowedRoles={['admin', 'superadmin', 'owner']}>
               <AdminLayout role="admin" />
             </PrivateRoute>
           } />

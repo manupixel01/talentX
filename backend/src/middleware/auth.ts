@@ -86,8 +86,17 @@ export function requireRole(...roles: string[]) {
   };
 }
 
-export const requireAdmin = requireRole('admin', 'superadmin');
-export const requireSuperAdmin = requireRole('superadmin');
+export function isAdminEquivalentRole(role?: string | null): boolean {
+  return role === 'admin' || role === 'superadmin' || role === 'owner';
+}
+
+export function isSuperAdminOrOwner(role?: string | null): boolean {
+  return role === 'superadmin' || role === 'owner';
+}
+
+export const requireOwner = requireRole('owner');
+export const requireSuperAdmin = requireRole('superadmin', 'owner');
+export const requireAdmin = requireRole('admin', 'superadmin', 'owner');
 
 export const requireJudge = async (req: any, res: Response, next: NextFunction) => {
   if (!req.user || req.user.role !== 'judge') return res.status(403).json({ error: 'Forbidden' });
@@ -115,4 +124,4 @@ export const requireJudge = async (req: any, res: Response, next: NextFunction) 
 };
 
 export const requireStudent = requireRole('student');
-export const requireStudentManager = requireRole('admin', 'superadmin', 'tutor');
+export const requireStudentManager = requireRole('admin', 'superadmin', 'owner', 'tutor');

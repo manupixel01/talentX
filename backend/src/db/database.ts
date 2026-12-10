@@ -7,7 +7,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { PrismaClient } from '@prisma/client';
 import { Pool, PoolConfig, types } from 'pg';
-import { hashPassword } from '../lib/security';
+import { hashPassword, validatePasswordStrength } from '../lib/security';
 
 // Return PostgreSQL DATE (OID 1082) as 'YYYY-MM-DD' strings without local timezone shift.
 types.setTypeParser(1082, (val: string) => val);
@@ -115,6 +115,82 @@ export const OFFICIAL_DEPARTMENTS = [
   { code: 'IE', name: 'INSTRUMENTATION ENGINEERING' },
 ] as const;
 
+export const OWNER_USERNAME = 'amanpixel01';
+
+export type EnsureOwnerResult =
+  | { status: 'skipped' }
+  | { status: 'exists' }
+  | { status: 'created' }
+  | { status: 'conflict'; conflictRole: string; resolution: string };
+
+export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
+  const initialPassword = process.env.OWNER_INITIAL_PASSWORD || '';
+  if (!initialPassword) return { status: 'skipped' };
+
+  const existingOwner = await prisma.user.findFirst({
+    where: { role: 'owner' },
+    select: { id: true, username: true },
+  });
+  if (existingOwner) return { status: 'exists' };
+
+  const conflictingUser = await prisma.user.findFirst({
+    where: { username: { equals: OWNER_USERNAME, mode: 'insensitive' } },
+    select: { id: true, username: true, role: true },
+  });
+  if (conflictingUser) {
+    const resolution = `Rename or deactivate the conflicting non-owner account (username "${conflictingUser.username}", role "${conflictingUser.role}") before provisioning the owner account.`;
+    console.error(
+      `[OWNER BOOTSTRAP CONFLICT] Username "${OWNER_USERNAME}" already exists with role "${conflictingUser.role}". Refusing to silently promote or overwrite existing account. ${resolution}`
+    );
+    return { status: 'conflict', conflictRole: conflictingUser.role, resolution };
+  }
+
+  const strengthError = validatePasswordStrength(initialPassword);
+  if (strengthError) {
+    throw new Error(`OWNER_INITIAL_PASSWORD is invalid: ${strengthError}`);
+  }
+
+  // Ensure chk_users_role permits 'owner' cleanly even before manual migrate deploy
+  const { rows: constraintRows } = await pool.query(
+    `SELECT pg_get_constraintdef(c.oid) AS def
+     FROM pg_constraint c
+     JOIN pg_class t ON t.oid = c.conrelid
+     JOIN pg_namespace n ON n.oid = t.relnamespace
+     WHERE n.nspname = current_schema()
+       AND t.relname = 'users'
+       AND c.conname = 'chk_users_role'`
+  );
+  const currentDef = String(constraintRows[0]?.def || '');
+  if (currentDef && !currentDef.includes("'owner'")) {
+    await pool.query(`
+      ALTER TABLE "users"
+        DROP CONSTRAINT IF EXISTS "chk_users_role",
+        ADD CONSTRAINT "chk_users_role" CHECK ("role" IN ('owner', 'superadmin', 'admin', 'judge', 'student'))
+    `);
+  }
+
+  const passwordHash = await hashPassword(initialPassword);
+  await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        username: OWNER_USERNAME,
+        password_hash: passwordHash,
+        role: 'owner',
+        is_active: true,
+        must_change_password: true,
+        approval_status: 'approved',
+      },
+    });
+    await tx.admin.create({
+      data: {
+        user_id: user.id,
+        name: 'System Owner',
+      },
+    });
+  });
+  return { status: 'created' };
+}
+
 async function invalidateLegacyDefaultStudentPasswords(): Promise<void> {
   const marker = await prisma.systemSetting.findUnique({
     where: { key: 'legacy_student_default_pw_invalidated' },
@@ -203,6 +279,7 @@ export function initDB(): Promise<void> {
       await seed();
     }
 
+    await ensureOwnerAccount();
     await invalidateLegacyDefaultStudentPasswords();
 
     // Safely promote any historical pending event registrations on unlocked events without scores so they remain accessible

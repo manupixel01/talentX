@@ -9,7 +9,7 @@ router.use('/admin-analytics', analyticsRouter);
 
 router.get('/', authenticateToken, async (req: any, res) => {
   try {
-    if (req.user.role === 'admin' || req.user.role === 'superadmin') {
+    if (req.user.role === 'admin' || req.user.role === 'superadmin' || req.user.role === 'owner') {
       const [
         entityRes,
         deptCount,
@@ -28,7 +28,7 @@ router.get('/', authenticateToken, async (req: any, res) => {
         pool.query(`
           SELECT
             (SELECT COUNT(*)::int FROM students s JOIN users u ON u.id = s.user_id WHERE u.is_active = true) AS "totalStudents",
-            (SELECT COUNT(*)::int FROM admins) AS "totalAdmins",
+            (SELECT COUNT(*)::int FROM admins a JOIN users u ON u.id = a.user_id WHERE u.role <> 'owner') AS "totalAdmins",
             (SELECT COUNT(*)::int FROM judges WHERE is_active = true) AS "totalJudges",
             (SELECT COUNT(*)::int FROM certificates WHERE status = 'valid') AS "certificatesIssued",
             (SELECT COUNT(*)::int FROM sports_teams WHERE status = 'active') AS "totalTeams",

@@ -437,7 +437,7 @@ router.post('/:id/teams', authenticateToken, async (req: any, res) => {
       if (!me || me.id !== team.captain_student_id) {
         return res.status(403).json({ error: 'Only the team captain, department tutor, or admin can register this team' });
       }
-    } else if (!['admin', 'superadmin'].includes(req.user.role)) {
+    } else if (!['admin', 'superadmin', 'owner'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -506,7 +506,7 @@ router.delete('/:id/teams/:teamId', authenticateToken, async (req: any, res) => 
     if (req.user.role === 'student') {
       const me = await prisma.student.findUnique({ where: { user_id: Number(req.user.id) }, select: { id: true } });
       if (!me || me.id !== team.captain_student_id) return res.status(403).json({ error: 'Forbidden' });
-    } else if (!['admin', 'superadmin', 'tutor'].includes(req.user.role)) {
+    } else if (!['admin', 'superadmin', 'owner', 'tutor'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -805,7 +805,7 @@ router.post('/:id/matches/:matchId/result', authenticateToken, async (req: any, 
       if (!judge || match.official_id !== judge.id) {
         return res.status(403).json({ error: 'You are not assigned as an official for this match' });
       }
-    } else if (!['admin', 'superadmin'].includes(req.user.role)) {
+    } else if (!['admin', 'superadmin', 'owner'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 

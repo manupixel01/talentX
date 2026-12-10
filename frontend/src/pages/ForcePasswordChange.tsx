@@ -22,15 +22,17 @@ export default function ForcePasswordChange() {
   }
   if (!user.mustChangePassword) {
     const dest =
-      user.role === 'superadmin'
-        ? '/superadmin'
-        : user.role === 'admin'
-          ? '/admin'
-          : user.role === 'tutor'
-            ? '/tutor'
-            : user.role === 'judge'
-              ? '/judge'
-              : '/student';
+      user.role === 'owner'
+        ? '/owner'
+        : user.role === 'superadmin'
+          ? '/superadmin'
+          : user.role === 'admin'
+            ? '/admin'
+            : user.role === 'tutor'
+              ? '/tutor'
+              : user.role === 'judge'
+                ? '/judge'
+                : '/student';
     return <Navigate to={dest} replace />;
   }
 

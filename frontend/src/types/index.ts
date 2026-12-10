@@ -1,7 +1,7 @@
 export interface User {
   id: number;
   username: string;
-  role: 'superadmin' | 'admin' | 'judge' | 'student' | 'tutor';
+  role: 'owner' | 'superadmin' | 'admin' | 'judge' | 'student' | 'tutor';
   departmentCode?: string;
   departmentName?: string;
   name: string;

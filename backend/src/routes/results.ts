@@ -113,7 +113,7 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
       );
       res.json(rows.map(formatResultRow));
     } else {
-      if (!['admin', 'superadmin', 'judge'].includes(req.user.role)) {
+      if (!['admin', 'superadmin', 'owner', 'judge'].includes(req.user.role)) {
         return res.status(403).json({ error: 'Results not finalized yet' });
       }
 
@@ -345,7 +345,7 @@ router.get('/student/:studentId', authenticateToken, async (req: any, res) => {
   const targetStudentId = Number(req.params.studentId);
   if (!Number.isInteger(targetStudentId) || targetStudentId <= 0) return res.status(400).json({ error: 'Invalid student ID' });
   try {
-    if (!['student', 'tutor', 'admin', 'superadmin'].includes(req.user.role)) {
+    if (!['student', 'tutor', 'admin', 'superadmin', 'owner'].includes(req.user.role)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     if (req.user.role === 'student') {

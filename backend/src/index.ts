@@ -7,6 +7,7 @@ import { initDB, closeDB } from './db/database';
 import authRoutes from './routes/auth';
 import studentRoutes from './routes/students';
 import adminRoutes from './routes/admins';
+import ownerRoutes from './routes/owner';
 import tutorRoutes from './routes/tutors';
 import judgeRoutes from './routes/judges';
 import categoryRoutes from './routes/categories';
@@ -118,6 +119,7 @@ app.get('/robots.txt', (_req: Request, res: Response) => {
       'Disallow: /api/',
       'Disallow: /admin/',
       'Disallow: /superadmin/',
+      'Disallow: /owner/',
       'Disallow: /judge/',
       'Disallow: /tutor/',
       'Disallow: /student/',
@@ -195,6 +197,7 @@ app.use('/api/auth/register', rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, m
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/admins', adminRoutes);
+app.use('/api/owner', ownerRoutes);
 app.use('/api/tutors', tutorRoutes);
 app.use('/api/judges', judgeRoutes);
 app.use('/api/categories', categoryRoutes);

@@ -10,6 +10,7 @@ const KNOWN_SPA_PREFIXES = [
   '/tutor',
   '/verify-certificate',
   '/change-password',
+  '/owner',
   '/superadmin',
   '/admin',
   '/judge',

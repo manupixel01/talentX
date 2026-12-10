@@ -22,6 +22,8 @@
     { "source": "/verify-certificate", "destination": "/index.html" },
     { "source": "/verify-certificate/:path*", "destination": "/index.html" },
     { "source": "/change-password", "destination": "/index.html" },
+    { "source": "/owner", "destination": "/index.html" },
+    { "source": "/owner/:path*", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
     { "source": "/admin/:path*", "destination": "/index.html" },
     { "source": "/superadmin", "destination": "/index.html" },

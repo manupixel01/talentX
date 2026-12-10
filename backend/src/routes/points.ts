@@ -459,7 +459,7 @@ router.get('/student/:studentId', authenticateToken, async (req: any, res) => {
     return res.status(400).json({ error: 'Invalid student ID' });
   }
   try {
-    if (!['student', 'tutor', 'admin', 'superadmin'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
+    if (!['student', 'tutor', 'admin', 'superadmin', 'owner'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
     if (req.user.role === 'student') {
       const student = await prisma.student.findUnique({ where: { user_id: Number(req.user.id) }, select: { id: true } });
       if (!student || student.id !== targetStudentId) return res.status(403).json({ error: 'Forbidden' });

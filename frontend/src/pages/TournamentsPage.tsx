@@ -27,7 +27,7 @@ const statusBadge: Record<string, string> = {
 export function TournamentsPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'owner';
   const isJudge = user?.role === 'judge';
   const isTutor = user?.role === 'tutor';
   const isStudent = user?.role === 'student';
