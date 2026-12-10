@@ -103,9 +103,9 @@ test('security and complete competition workflow', async () => {
 
   const reg = await request('/auth/register', 'POST', { name: 'Test Student', prn: 'TEST123', semester: 1, class_course: 'CHE' });
   assert.equal(reg.status, 201);
-  assert.match(reg.data.message, /wait for admin approval/i);
-  assert.ok(reg.data.temporary_password);
-  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: reg.data.temporary_password })).status, 403);
+  assert.match(reg.data.message, /approval/i);
+  assert.equal(reg.data.temporary_password, undefined);
+  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: '123' })).status, 403);
 
   const { rows: pendingRows } = await pool.query('SELECT id, is_active, approval_status FROM users WHERE username = $1', [reg.data.username]);
   const pending = pendingRows[0];
@@ -113,10 +113,10 @@ test('security and complete competition workflow', async () => {
   assert.equal(pending.is_active, false);
   assert.equal((await request('/auth/student-approval-requests', 'GET', undefined, admin)).status, 200);
   assert.equal((await request('/auth/student-approval-requests/' + pending.id, 'PUT', { status: 'approved' }, admin)).status, 200);
-  const approvedToken = await login(reg.data.username, reg.data.temporary_password);
+  const approvedToken = await login(reg.data.username, '123');
   assert.ok(approvedToken);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: reg.data.temporary_password,
+    currentPassword: '123',
     newPassword: 'ApprovedStu@1234',
   }, approvedToken)).status, 200);
 

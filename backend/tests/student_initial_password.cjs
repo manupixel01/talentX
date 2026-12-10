@@ -156,8 +156,76 @@ test('student creation & import set hashed initial password 123, enforce first-l
   assert.equal((await login('INITPW-ADM1', newPassword)).status, 200);
   assert.equal((await login('INITPW-ADM1', '123')).status, 401);
 
-  // 8. Frontend StudentsPage has no temporary-password generation/display UI during student creation or import
+  // 8. Frontend StudentsPage & Login RegisterForm have no temporary-password display UI during creation or self-registration
   const studentsPageSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/StudentsPage.tsx'), 'utf8');
   assert.equal(studentsPageSrc.includes('Student Created — Temporary Credentials'), false);
   assert.equal(studentsPageSrc.includes('student_temporary_passwords'), false);
+
+  const loginPageSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
+  assert.equal(loginPageSrc.includes('Copy Credentials'), false);
+  assert.equal(loginPageSrc.includes('temporaryPassword'), false);
+  assert.equal(loginPageSrc.includes('temporary_password'), false);
+
+  // 9. Public student self-registration (/api/auth/register) sets hashed '123', must_change_password=true, and exposes no password
+  const selfReg = await request('/auth/register', 'POST', {
+    name: 'Public Reg Student',
+    prn: 'PUBREG-2026',
+    class_course: 'CHE',
+    semester: 1,
+    gender: 'male',
+  });
+  assert.equal(selfReg.status, 201, JSON.stringify(selfReg.data));
+  assert.equal(selfReg.data.temporary_password, undefined);
+  assert.equal(selfReg.data.password, undefined);
+  const selfRegSerialized = JSON.stringify(selfReg.data);
+  assert.equal(selfRegSerialized.includes('temporary_password'), false);
+  assert.equal(selfRegSerialized.includes('"123"'), false);
+
+  // Duplicate PRN check remains preserved on self-registration
+  const dupSelfReg = await request('/auth/register', 'POST', {
+    name: 'Public Reg Student Dup',
+    prn: 'PUBREG-2026',
+    class_course: 'CHE',
+    semester: 1,
+  });
+  assert.equal(dupSelfReg.status, 409);
+
+  const selfUser = (
+    await pool.query("SELECT id, password_hash, must_change_password, approval_status, is_active FROM users WHERE username = $1", [
+      selfReg.data.username,
+    ])
+  ).rows[0];
+  assert.ok(selfUser);
+  assert.notEqual(selfUser.password_hash, '123');
+  assert.equal(await bcrypt.compare('123', selfUser.password_hash), true);
+  assert.equal(selfUser.must_change_password, true);
+  assert.equal(selfUser.approval_status, 'pending');
+  assert.equal(selfUser.is_active, false);
+
+  // Approval check remains intact prior to admin approval
+  assert.equal((await login('PUBREG-2026', '123')).status, 403);
+
+  // Approve and sign in with initial password '123' -> forced change blocks dashboard until updated
+  assert.equal((await request(`/auth/student-approval-requests/${selfUser.id}`, 'PUT', { status: 'approved' }, adminToken)).status, 200);
+  const selfFirstLogin = await login('PUBREG-2026', '123');
+  assert.equal(selfFirstLogin.status, 200);
+  assert.equal(selfFirstLogin.data.user.mustChangePassword, 1);
+
+  for (const blockedPath of ['/dashboard', '/students/me', '/events', '/registrations/me']) {
+    const blocked = await request(blockedPath, 'GET', undefined, selfFirstLogin.data.token);
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.data.code, 'MUST_CHANGE_PASSWORD');
+  }
+
+  const selfNewPw = 'SelfRegUpdated#2026';
+  assert.equal(
+    (await request('/auth/change-password', 'POST', { currentPassword: '123', newPassword: selfNewPw }, selfFirstLogin.data.token)).status,
+    200
+  );
+  assert.equal((await login('PUBREG-2026', '123')).status, 401);
+
+  const selfSecondLogin = await login('PUBREG-2026', selfNewPw);
+  assert.equal(selfSecondLogin.status, 200);
+  assert.equal(selfSecondLogin.data.user.mustChangePassword, 0);
+  assert.equal((await request('/dashboard', 'GET', undefined, selfSecondLogin.data.token)).status, 200);
 });

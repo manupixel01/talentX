@@ -191,8 +191,8 @@ router.post('/register', async (req: any, res: Response) => {
       return res.status(400).json({ error: 'Select a valid department' });
     }
     const { branchCode, branchName } = getBranchClassification(officialDept.code, semInt);
-    const temporaryPassword = generateTemporaryPassword();
-    const hash = await hashPassword(temporaryPassword);
+    const initialPassword = '123';
+    const hash = await hashPassword(initialPassword);
     const year = new Date().getFullYear();
 
     const username = await prisma.$transaction(async (tx) => {
@@ -251,9 +251,8 @@ router.post('/register', async (req: any, res: Response) => {
 
     res.status(201).json({
       success: true,
-      message: 'Registration submitted. Save your temporary password and wait for admin approval before logging in.',
+      message: 'Registration successful. Please wait for admin approval and log in using your initial password.',
       username,
-      temporary_password: temporaryPassword,
     });
   } catch (e: any) {
     if (isUniqueViolation(e)) {

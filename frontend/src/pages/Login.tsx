@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Award, Eye, EyeOff, Loader, GraduationCap,
-  Shield, UserPlus, Trophy, Music, Zap, Copy, Check, X
+  Shield, UserPlus, Trophy, Music, Zap, X
 } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../store/authStore';
@@ -165,8 +165,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [submittedCreds, setSubmittedCreds] = useState<{ username: string; temporaryPassword: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [submittedUsername, setSubmittedUsername] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,11 +181,8 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     setLoading(true);
     try {
       const resReg = await api.post('/auth/register', formData);
-      setSubmittedCreds({
-        username: resReg.data.username,
-        temporaryPassword: resReg.data.temporary_password || '',
-      });
-      toast.success('Registration request sent. Save your temporary password and wait for approval.', { duration: 7000 });
+      setSubmittedUsername(resReg.data?.username || '');
+      toast.success('Registration successful. Please log in using your initial password.');
     } catch (err: any) {
       setError(getFriendlyAuthError(err, 'Registration failed. Please check your details and try again.'));
     } finally {
@@ -194,53 +190,27 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     }
   };
 
-  if (submittedCreds) {
-    const copyCredentials = async () => {
-      try {
-        await navigator.clipboard.writeText(
-          `Username: ${submittedCreds.username}\nTemporary Password: ${submittedCreds.temporaryPassword}`
-        );
-        setCopied(true);
-        toast.success('Credentials copied');
-      } catch {
-        toast.error('Could not copy automatically. Please write them down.');
-      }
-    };
-
+  if (submittedUsername !== null) {
     return (
       <div className="space-y-4 text-center">
-        <div className="mx-auto w-14 h-14 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+        <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
           <Shield size={28} />
         </div>
-        <h3 className="text-xl font-bold text-gray-900">Registration Request Submitted</h3>
+        <h3 className="text-xl font-bold text-gray-900">Registration Successful</h3>
         <p className="text-sm text-gray-600">
-          Your student account is awaiting admin or tutor approval. Save your credentials below—you will be asked to set a new password on your first sign-in.
+          Your registration request has been submitted for admin or tutor approval. Once approved, please log in using your initial password — you will be asked to set a new password on first sign-in.
         </p>
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-left space-y-2 text-sm">
-          <div className="flex justify-between gap-2">
-            <span className="text-gray-600">Username:</span>
-            <code className="font-mono font-bold text-gray-900 break-all">{submittedCreds.username}</code>
-          </div>
-          {submittedCreds.temporaryPassword && (
+        {submittedUsername && (
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-sm">
             <div className="flex justify-between gap-2">
-              <span className="text-gray-600">Temporary Password:</span>
-              <code className="font-mono font-bold text-emerald-800 break-all">{submittedCreds.temporaryPassword}</code>
+              <span className="text-gray-600">Assigned Username:</span>
+              <code className="font-mono font-bold text-gray-900 break-all">{submittedUsername}</code>
             </div>
-          )}
-        </div>
-        {submittedCreds.temporaryPassword && (
-          <button
-            type="button"
-            onClick={copyCredentials}
-            className="btn-secondary w-full flex items-center justify-center gap-2"
-          >
-            {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
-            {copied ? 'Copied to Clipboard' : 'Copy Credentials'}
-          </button>
+          </div>
         )}
         <button
           type="button"
-          onClick={() => { setSubmittedCreds(null); setCopied(false); onBackToLogin(); }}
+          onClick={() => { setSubmittedUsername(null); onBackToLogin(); }}
           className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
         >
           Back to Login
@@ -368,7 +338,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
         {loading ? <><Loader size={16} className="animate-spin" /> Registering…</> : 'Create Account'}
       </button>
       <p className="text-xs text-center text-gray-500 mt-4">
-        Your unique username, chest number, and temporary password will be generated automatically.
+        Your unique username and chest number will be assigned automatically. First-time students will be asked to change their initial password upon login.
       </p>
     </form>
   );
