@@ -1,4 +1,4 @@
-const APP_NAME = 'Sports & Arts Management System';
+const APP_NAME = 'TalentX';
 
 const EXACT_TITLES: Record<string, string> = {
   '/': 'Login',

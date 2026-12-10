@@ -54,7 +54,7 @@ export function PointsTablePage() {
           </button>
           <button
             type="button"
-            onClick={() => exportToPDF(rows, columns, 'points_leaderboard', 'Arts & Sports Points Leaderboard', department ? `Department: ${department}` : '')}
+            onClick={() => exportToPDF(rows, columns, 'points_leaderboard', 'TalentX Points Leaderboard', department ? `Department: ${department}` : '')}
             disabled={!rows.length}
             className="btn-primary"
           >

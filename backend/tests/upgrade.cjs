@@ -246,7 +246,7 @@ test('PDF and Excel export engines generate valid output', async () => {
   assert.ok(xlsxBuf.byteLength > 100);
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.text('Sports & Arts Report', 14, 14);
+  doc.text('TalentX Report', 14, 14);
   const pdfOut = doc.output('arraybuffer');
   assert.ok(pdfOut.byteLength > 200);
 });

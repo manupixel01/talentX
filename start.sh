@@ -2,7 +2,7 @@
 # Start both backend and frontend dev servers
 export PATH="/Users/user1/.local/bin:$PATH"
 
-echo "🚀 Starting Sports & Arts Management System..."
+echo "🚀 Starting TalentX..."
 echo ""
 echo "  Backend API → http://localhost:3001"
 echo "  Frontend    → http://localhost:5173"

@@ -1,6 +1,7 @@
 {
   "name": "sports-arts-management-system",
   "version": "1.0.0",
+  "description": "TalentX — School and college sports, arts, and track & field event management system",
   "private": true,
   "scripts": {
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",

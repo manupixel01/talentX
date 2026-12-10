@@ -1,6 +1,6 @@
-# School/College Sports & Arts Management System
+# TalentX
 
-A full-stack web application for managing school/college sports, arts, and track & field events with role-based access control.
+TalentX is a full-stack web application for managing school/college sports, arts, and track & field events with role-based access control.
 
 ## Tech Stack
 
@@ -220,4 +220,3 @@ project/
 ├── .env.example
 └── package.json
 ```
-# talentX

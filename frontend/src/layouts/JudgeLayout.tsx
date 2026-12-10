@@ -57,7 +57,7 @@ export default function JudgeLayout() {
       <div className="p-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center"><Award size={20} /></div>
-          <div><p className="font-bold text-sm">Sports & Arts</p><p className="text-xs text-slate-400">Judge Portal</p></div>
+          <div><p className="font-bold text-sm">TalentX</p><p className="text-xs text-slate-400">Judge Portal</p></div>
         </div>
       </div>
       <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
@@ -83,7 +83,7 @@ export default function JudgeLayout() {
       <div className="hidden md:flex md:w-64 md:flex-shrink-0 md:sticky md:top-0 md:h-[100dvh] flex-col"><Sidebar /></div>
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
-          <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">Judge Portal</h1>
+          <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">TalentX · Judge Portal</h1>
           <NotificationBell notificationsPath="/judge/notifications" />
           <span className="text-sm text-gray-500 hidden sm:block truncate max-w-40">{user?.name}</span>
         </header>

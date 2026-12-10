@@ -422,9 +422,9 @@ export default function Login() {
               <Award size={40} className="text-emerald-400" />
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Sports &amp; Arts
+              TalentX
             </h1>
-            <p className="text-emerald-300/80 mt-1 text-base sm:text-lg">Management System</p>
+            <p className="text-emerald-300/80 mt-1 text-base sm:text-lg">Sports, Arts &amp; Track &amp; Field Portal</p>
 
             {/* Event category pills */}
             <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
@@ -651,7 +651,7 @@ export default function Login() {
           </div>
 
           <p className="text-center text-gray-500 text-xs mt-4">
-            &copy; {new Date().getFullYear()} Sports &amp; Arts Management System. All rights reserved.
+            &copy; {new Date().getFullYear()} TalentX. All rights reserved.
           </p>
         </div>
       </section>

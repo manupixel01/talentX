@@ -194,7 +194,7 @@ function addPageFooters(doc: jsPDF, margin: number, generatedText: string): void
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
-    doc.text(`Generated: ${generatedText}`, margin, pageHeight - 7);
+    doc.text(`TalentX | Generated: ${generatedText}`, margin, pageHeight - 7);
     doc.text(`Page ${i} of ${totalPages}`, pageWidth - margin, pageHeight - 7, { align: 'right' });
   }
   doc.setTextColor(17, 24, 39);
@@ -409,7 +409,7 @@ export const buildEventRosterPDFDoc = (
   rosters: EventRosterExportItem[],
   options: EventRosterPDFOptions = {}
 ): jsPDF => {
-  const title = options.title || (rosters.length === 1 ? `${rosters[0].event.name} - Participant Roster` : 'Event Participant Roster Report');
+  const title = options.title || (rosters.length === 1 ? `${rosters[0].event.name} - Participant Roster` : 'TalentX - Event Participant Roster Report');
   const filters = options.filters || '';
   const generatedText = options.generatedAt || formatDateTime(new Date().toISOString());
 

@@ -73,6 +73,7 @@ test('frontend virtual window logic handles empty, initial, scrolled, and 1000+ 
 
 test('frontend pageTitles maps root path and account routes accurately and department names have no typos', () => {
   const pageTitlesSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/lib/pageTitles.ts'), 'utf8');
+  assert.match(pageTitlesSrc, /const APP_NAME = 'TalentX'/);
   assert.match(pageTitlesSrc, /'\/':\s*'Login'/);
   assert.match(pageTitlesSrc, /account:\s*'My Account'/);
 

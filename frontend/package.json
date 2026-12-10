@@ -1,6 +1,7 @@
 {
   "name": "sports-arts-frontend",
   "version": "1.0.0",
+  "description": "TalentX frontend web application",
   "private": true,
   "scripts": {
     "dev": "vite",

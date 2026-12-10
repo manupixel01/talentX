@@ -162,7 +162,7 @@ export default function TutorLayout() {
     <aside className="flex flex-col h-full bg-gray-900 text-white">
       <div className="p-5 border-b border-white/10 flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center"><Award size={20}/></div>
-        <div><p className="font-bold">Sports & Arts</p><p className="text-xs text-gray-400">Department Tutor</p></div>
+        <div><p className="font-bold">TalentX</p><p className="text-xs text-gray-400">Department Tutor</p></div>
       </div>
       <div className="px-5 py-4 border-b border-white/10"><p className="font-semibold text-sm">{user?.name}</p><p className="text-xs text-indigo-300 mt-1">{user?.departmentName || user?.departmentCode}</p></div>
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
@@ -176,7 +176,7 @@ export default function TutorLayout() {
     <div className="hidden md:flex md:w-64 md:flex-shrink-0 md:sticky md:top-0 md:h-[100dvh]"><Sidebar /></div>
     <div className="flex-1 min-w-0 flex flex-col">
       <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-3 min-h-14">
-        <h1 className="font-semibold text-gray-800 text-sm sm:text-base truncate flex-1">Department Tutor Portal</h1>
+        <h1 className="font-semibold text-gray-800 text-sm sm:text-base truncate flex-1">TalentX · Department Tutor Portal</h1>
         <NotificationBell notificationsPath="/tutor/notifications" />
         <span className="hidden sm:block text-sm text-gray-500 truncate max-w-48">{user?.name}</span>
       </header>

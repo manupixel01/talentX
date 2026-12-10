@@ -229,8 +229,8 @@ test('Event PDF roster includes event info, all student details, group/relay tea
   assert.equal(fullText.includes('PRNWITHDRAWN'), false);
   assert.equal(fullText.includes('PRNINTRUDER'), false);
 
-  // Generation date & page numbers
-  assert.match(fullText, /Generated: Dec 10, 2026, 11:30 AM/);
+  // TalentX branding, generation date & page numbers
+  assert.match(fullText, /TalentX \| Generated: Dec 10, 2026, 11:30 AM/);
   assert.match(fullText, /Page 1 of /);
 });
 

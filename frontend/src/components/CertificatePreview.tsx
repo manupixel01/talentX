@@ -43,7 +43,7 @@ export function CertificatePreview({ isOpen, onClose, cert, institutionName = 'S
     const style = w.document.createElement('style');
     style.textContent = 'body{margin:0;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#fff;}';
     w.document.head.appendChild(style);
-    w.document.title = 'Certificate';
+    w.document.title = 'TalentX Certificate';
     w.document.body.appendChild(certRef.current.cloneNode(true));
     w.focus();
     w.print();
@@ -117,7 +117,7 @@ export function CertificatePreview({ isOpen, onClose, cert, institutionName = 'S
             </div>
             <div style={{ textAlign: 'center' }}>
               <p style={{ fontSize: 12, color: '#6B7280' }}>Date: {formatDate(cert.issued_at)}</p>
-              <p style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}>Cert ID: {cert.cert_id}</p>
+              <p style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}>TalentX · Cert ID: {cert.cert_id}</p>
               {cert.verification_code && <p style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>Verify: {cert.verification_code}</p>}
               {cert.status === 'revoked' && <p style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold', marginTop: 4 }}>REVOKED</p>}
             </div>

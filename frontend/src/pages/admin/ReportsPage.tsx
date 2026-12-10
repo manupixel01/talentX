@@ -67,7 +67,7 @@ export function ReportsPage() {
   const handleExportPDF = async () => {
     if (!filteredData.length) return;
     try {
-      await exportToPDF(filteredData, columns, `${activeTab}_report`, activeTitle, search ? `Search: ${search}` : '');
+      await exportToPDF(filteredData, columns, `${activeTab}_report`, `TalentX - ${activeTitle}`, search ? `Search: ${search}` : '');
     } catch {
       toast.error('Failed to export PDF report');
     }

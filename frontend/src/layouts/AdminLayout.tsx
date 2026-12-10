@@ -94,7 +94,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
             <Award size={20} className="text-white" />
           </div>
           <div>
-            <p className="font-bold text-sm leading-tight">Sports & Arts</p>
+            <p className="font-bold text-sm leading-tight">TalentX</p>
             <p className="text-xs text-gray-400">{isOwner ? 'Owner' : isSuperAdmin ? 'Super Admin' : 'Admin'}</p>
           </div>
         </div>
@@ -133,7 +133,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
       </div>
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
-          <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">Sports & Arts Management System</h1>
+          <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">TalentX</h1>
           <NotificationBell notificationsPath={`${base}/notifications`} />
           <span className="text-sm text-gray-500 hidden sm:block">{user?.name}</span>
         </header>
