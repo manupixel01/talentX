@@ -69,12 +69,13 @@ test('duplicate score submit returns 409, certificates include PRN internally bu
     body: { name: 'Audit Stu One', prn: 'AUDREG001', class_course: 'CHE', semester: 2, gender: 'male' },
   });
   assert.equal(s1Res.status, 201);
-  const s1Tok = await login('AUDREG001', s1Res.data.temporary_password);
+  assert.equal(s1Res.data.temporary_password, undefined);
+  const s1Tok = await login('AUDREG001', '123');
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: s1Tok,
-      body: { currentPassword: s1Res.data.temporary_password, newPassword: 'AuditStu@1234' },
+      body: { currentPassword: '123', newPassword: 'AuditStu@1234' },
     })).status,
     200
   );
@@ -85,12 +86,13 @@ test('duplicate score submit returns 409, certificates include PRN internally bu
     body: { name: 'Audit Stu Two', prn: 'AUDREG002', class_course: 'CHE', semester: 2, gender: 'male' },
   });
   assert.equal(s2Res.status, 201);
-  const s2Tok = await login('AUDREG002', s2Res.data.temporary_password);
+  assert.equal(s2Res.data.temporary_password, undefined);
+  const s2Tok = await login('AUDREG002', '123');
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: s2Tok,
-      body: { currentPassword: s2Res.data.temporary_password, newPassword: 'AuditStu@1234' },
+      body: { currentPassword: '123', newPassword: 'AuditStu@1234' },
     })).status,
     200
   );

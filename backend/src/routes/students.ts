@@ -9,6 +9,7 @@ import { invalidateCachePrefix } from '../lib/cache';
 import { generateTemporaryPassword, hashPassword } from '../lib/security';
 
 const router = express.Router();
+const DEFAULT_STUDENT_INITIAL_PASSWORD = '123';
 
 function parseOptionalDate(val: any): Date | null {
   if (!val || typeof val !== 'string' || !val.trim()) return null;
@@ -415,8 +416,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       return res.status(409).json({ error: `Duplicate PRN: "${cleanPrn}" is already assigned to another student` });
     }
 
-    const temporaryPassword = generateTemporaryPassword();
-    const hash = await hashPassword(temporaryPassword);
+    const hash = await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD);
     const year = new Date().getFullYear();
 
     const created = await prisma.$transaction(async (tx) => {
@@ -465,7 +465,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
     });
 
     invalidateCachePrefix('points:');
-    res.status(201).json({ success: true, ...created, temporary_password: temporaryPassword });
+    res.status(201).json({ success: true, ...created });
   } catch (e: any) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
@@ -893,21 +893,11 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
     const validated = await validateImportRows(students, req.user);
     const year = new Date().getFullYear();
 
-    const rowCredentials = new Map<number, { tempPassword: string; hash: string }>();
     const newRows = validated.filter((r) => r.status === 'valid_new');
-    for (let i = 0; i < newRows.length; i += 10) {
-      const chunk = newRows.slice(i, i + 10);
-      await Promise.all(
-        chunk.map(async (row) => {
-          const tempPassword = generateTemporaryPassword();
-          const hash = await hashPassword(tempPassword);
-          rowCredentials.set(row.rowNumber, { tempPassword, hash });
-        })
-      );
-    }
+    const defaultStudentHash = newRows.length > 0 ? await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD) : null;
 
     const errors: { rowNumber: number; prn: string; name: string; reason: string }[] = [];
-    const generatedCredentials: { name: string; prn: string; username: string; chest_number: string; temporary_password: string }[] = [];
+    const createdStudents: { name: string; prn: string; username: string; chest_number: string }[] = [];
     let created = 0;
     let updated = 0;
     let skipped = 0;
@@ -963,13 +953,11 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
           const { branchCode, branchName } = getBranchClassification(row.department_code, row.semester);
           const chestNumber = await generateChestNumber(row.department_code, row.semester, tx);
           const baseUser = row.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
-          const creds = rowCredentials.get(row.rowNumber)!;
-
           const tempUser = await tx.user.create({
             data: {
               username: `__imp_${randomUUID()}`,
               email: row.email,
-              password_hash: creds.hash,
+              password_hash: defaultStudentHash!,
               role: 'student',
               must_change_password: true,
             },
@@ -1005,12 +993,11 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
               chest_number: chestNumber,
             },
           });
-          generatedCredentials.push({
+          createdStudents.push({
             name: row.name,
             prn: row.prn,
             username,
             chest_number: chestNumber,
-            temporary_password: creds.tempPassword,
           });
           created++;
         }
@@ -1027,7 +1014,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
       { timeout: 60000 }
     );
 
-    res.json({ created, updated, skipped, errors, generatedCredentials });
+    res.json({ created, updated, skipped, errors, createdStudents });
   } catch (e: any) {
     res.status(isUniqueViolation(e) ? 409 : 500).json({ error: e.message });
   }

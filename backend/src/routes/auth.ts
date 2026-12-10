@@ -67,20 +67,6 @@ router.post('/login', async (req: any, res: Response) => {
       });
     }
 
-    if (user.role === 'student' && password === '123' && (await bcrypt.compare('123', user.password_hash))) {
-      const replacementHash = await hashPassword(randomUUID());
-      await prisma.$transaction([
-        prisma.user.update({
-          where: { id: user.id },
-          data: { password_hash: replacementHash, must_change_password: true },
-        }),
-        prisma.session.deleteMany({ where: { user_id: user.id } }),
-      ]);
-      return res.status(403).json({
-        error: 'Shared default student passwords have been disabled for security. Contact your administrator or tutor for a unique temporary password.',
-      });
-    }
-
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
       const resetExpiredCounter = user.locked_until && user.locked_until.getTime() <= Date.now();

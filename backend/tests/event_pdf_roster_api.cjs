@@ -59,12 +59,13 @@ test('event registration endpoints return complete student and relay/group team 
       body: { name, prn, class_course: dept, semester, gender: 'male' },
     });
     assert.equal(res.status, 201, JSON.stringify(res.data));
-    const tok = await login(prn, res.data.temporary_password);
+    assert.equal(res.data.temporary_password, undefined);
+    const tok = await login(prn, '123');
     assert.equal(
       (await request('/auth/change-password', {
         method: 'POST',
         token: tok,
-        body: { currentPassword: res.data.temporary_password, newPassword: 'RosterStu@1234' },
+        body: { currentPassword: '123', newPassword: 'RosterStu@1234' },
       })).status,
       200
     );

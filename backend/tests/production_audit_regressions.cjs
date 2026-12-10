@@ -127,7 +127,7 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
     });
     assert.equal(cr.status, 201, JSON.stringify(cr.data));
     studentIds.push(cr.data.id);
-    if (i === 1) firstStudentCreds = { username: `AUDPRN${i}`, temporary_password: cr.data.temporary_password };
+    if (i === 1) firstStudentCreds = { username: `AUDPRN${i}` };
   }
 
   // Tutor adds relay team of 4 from CHE
@@ -143,11 +143,11 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
   assert.equal((await request(`/events/${relayId}/judges`, { method: 'POST', token: admin.token, body: { judgeId: judge2Id } })).status, 201);
 
   // Student, tutor, and admin cannot enter or submit relay scores
-  const stuLogin = await login(firstStudentCreds.username, firstStudentCreds.temporary_password);
+  const stuLogin = await login(firstStudentCreds.username, '123');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: stuLogin.token,
-    body: { currentPassword: firstStudentCreds.temporary_password, newPassword: 'Runner1@Password123' },
+    body: { currentPassword: '123', newPassword: 'Runner1@Password123' },
   })).status, 200);
   const stuAuth = await login(firstStudentCreds.username, 'Runner1@Password123');
 
@@ -267,11 +267,11 @@ test('category partial update preserves description, blank username rejected, an
     body: { name: 'Bad Param Test Student', prn: 'AUDPARAM1', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   assert.equal(stuCreate.status, 201);
-  const stuTemp = await login('AUDPARAM1', stuCreate.data.temporary_password);
+  const stuTemp = await login('AUDPARAM1', '123');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: stuTemp.token,
-    body: { currentPassword: stuCreate.data.temporary_password, newPassword: 'AuditStu@Password123' },
+    body: { currentPassword: '123', newPassword: 'AuditStu@Password123' },
   })).status, 200);
   const stu = await login('AUDPARAM1', 'AuditStu@Password123');
 

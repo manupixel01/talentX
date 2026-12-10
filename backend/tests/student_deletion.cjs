@@ -76,8 +76,8 @@ test('student deletion preserves historical data, enforces RBAC/department bound
   const stu2Id = Number(s2Res.data.id);
   const stu3Id = Number(s3Res.data.id);
   const stu1Token = await completePasswordChange(
-    await login(s1Res.data.username, s1Res.data.temporary_password),
-    s1Res.data.temporary_password,
+    await login(s1Res.data.username, '123'),
+    '123',
     'StudentDel@1234'
   );
 

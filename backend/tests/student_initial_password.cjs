@@ -1,0 +1,163 @@
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const bcrypt = require('bcryptjs');
+const { prepareTestDatabase } = require('./helpers/pg_setup.cjs');
+
+let server;
+let closeDB;
+
+after(async () => {
+  if (server) server.close();
+  if (closeDB) await closeDB();
+});
+
+test('student creation & import set hashed initial password 123, enforce first-login change, block dashboard prior, and succeed afterward', async () => {
+  await prepareTestDatabase('student_initial_password');
+  const { app, dbReady } = require('../dist/index');
+  const { pool, initDB, closeDB: close } = require('../dist/db/database');
+  closeDB = close;
+
+  await dbReady;
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
+
+  async function request(urlPath, method = 'GET', body, token) {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api${urlPath}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, data: await response.json() };
+  }
+
+  async function login(username, password) {
+    const res = await request('/auth/login', 'POST', { username, password });
+    return res;
+  }
+
+  // Admin and Tutor login (non-student workflows remain unchanged)
+  const adminLogin = await login('admin1', 'Admin@123');
+  assert.equal(adminLogin.status, 200);
+  const adminToken = adminLogin.data.token;
+
+  const tutorCreate = await request('/tutors', 'POST', {
+    name: 'Initial Pw Tutor',
+    username: 'initpw_tutor_che',
+    department_code: 'CHE',
+  }, adminToken);
+  assert.equal(tutorCreate.status, 201);
+  assert.ok(tutorCreate.data.temporary_password, 'Tutor creation must keep existing temporary password workflow');
+
+  const tutorTemp = await login('initpw_tutor_che', tutorCreate.data.temporary_password);
+  assert.equal(tutorTemp.status, 200);
+  assert.equal(
+    (await request('/auth/change-password', 'POST', {
+      currentPassword: tutorCreate.data.temporary_password,
+      newPassword: 'TutorInitial@2026',
+    }, tutorTemp.data.token)).status,
+    200
+  );
+  const tutorToken = (await login('initpw_tutor_che', 'TutorInitial@2026')).data.token;
+
+  // 1. Admin creates a student — no temporary_password returned, custom password payload ignored, DB stores hashed '123'
+  const adminStuRes = await request('/students', 'POST', {
+    name: 'Admin Created Student',
+    prn: 'INITPW-ADM1',
+    class_course: 'CHE',
+    semester: 1,
+    gender: 'female',
+    password: 'IgnoredCustom@Password1',
+    temporary_password: 'IgnoredTemp@Password1',
+  }, adminToken);
+  assert.equal(adminStuRes.status, 201, JSON.stringify(adminStuRes.data));
+  assert.equal(adminStuRes.data.temporary_password, undefined);
+  assert.equal(adminStuRes.data.password, undefined);
+
+  const adminStuUser = (await pool.query("SELECT id, password_hash, must_change_password FROM users WHERE username = $1", [adminStuRes.data.username])).rows[0];
+  assert.ok(adminStuUser);
+  assert.notEqual(adminStuUser.password_hash, '123');
+  assert.equal(await bcrypt.compare('123', adminStuUser.password_hash), true);
+  assert.equal(await bcrypt.compare('IgnoredCustom@Password1', adminStuUser.password_hash), false);
+  assert.equal(adminStuUser.must_change_password, true);
+
+  // 2. Tutor creates a student in own department — same initial password '123' & forced change
+  const tutorStuRes = await request('/students', 'POST', {
+    name: 'Tutor Created Student',
+    prn: 'INITPW-TUT1',
+    class_course: 'CHE',
+    semester: 2,
+    gender: 'male',
+  }, tutorToken);
+  assert.equal(tutorStuRes.status, 201, JSON.stringify(tutorStuRes.data));
+  assert.equal(tutorStuRes.data.temporary_password, undefined);
+  const tutorStuUser = (await pool.query("SELECT password_hash, must_change_password FROM users WHERE username = $1", [tutorStuRes.data.username])).rows[0];
+  assert.equal(await bcrypt.compare('123', tutorStuUser.password_hash), true);
+  assert.equal(tutorStuUser.must_change_password, true);
+
+  // 3. Bulk import creates students with hashed '123' & no temporary_password exposed
+  const importRes = await request('/students/import', 'POST', {
+    students: [{ name: 'Imported Init Student', prn: 'INITPW-IMP1', department_code: 'CHE', semester: 1, gender: 'female' }],
+  }, tutorToken);
+  assert.equal(importRes.status, 200, JSON.stringify(importRes.data));
+  assert.equal(importRes.data.created, 1);
+  assert.equal(importRes.data.generatedCredentials, undefined);
+  assert.equal(importRes.data.createdStudents?.length, 1);
+  assert.equal(importRes.data.createdStudents[0].temporary_password, undefined);
+  const impUser = (await pool.query("SELECT password_hash, must_change_password FROM users WHERE username = $1", [importRes.data.createdStudents[0].username])).rows[0];
+  assert.equal(await bcrypt.compare('123', impUser.password_hash), true);
+  assert.equal(impUser.must_change_password, true);
+
+  // 4. First login with initial password '123' succeeds & flags mustChangePassword = 1
+  const firstLogin = await login('INITPW-ADM1', '123');
+  assert.equal(firstLogin.status, 200);
+  assert.equal(firstLogin.data.user.role, 'student');
+  assert.equal(firstLogin.data.user.mustChangePassword, 1);
+  const firstToken = firstLogin.data.token;
+
+  // 5. Protected dashboard/student APIs reject access with 403 MUST_CHANGE_PASSWORD until changed
+  for (const blockedPath of ['/dashboard', '/students/me', '/events', '/registrations/me']) {
+    const blocked = await request(blockedPath, 'GET', undefined, firstToken);
+    assert.equal(blocked.status, 403, `Expected 403 before password change for ${blockedPath}, got ${blocked.status}`);
+    assert.equal(blocked.data.code, 'MUST_CHANGE_PASSWORD');
+  }
+  assert.equal((await request('/auth/me', 'GET', undefined, firstToken)).status, 200);
+
+  // 6. Changing password clears must_change_password, rejects '123' thereafter, and unlocks dashboard
+  const newPassword = 'StudentUpdated#2026';
+  const chg = await request('/auth/change-password', 'POST', {
+    currentPassword: '123',
+    newPassword,
+  }, firstToken);
+  assert.equal(chg.status, 200, JSON.stringify(chg.data));
+
+  const updatedRow = (await pool.query("SELECT must_change_password FROM users WHERE id = $1", [adminStuUser.id])).rows[0];
+  assert.equal(updatedRow.must_change_password, false);
+
+  assert.equal((await request('/dashboard', 'GET', undefined, firstToken)).status, 200);
+  assert.equal((await request('/students/me', 'GET', undefined, firstToken)).status, 200);
+
+  // Old initial password no longer works
+  assert.equal((await login('INITPW-ADM1', '123')).status, 401);
+
+  // Login with new password succeeds normally without forced password change
+  const secondLogin = await login('INITPW-ADM1', newPassword);
+  assert.equal(secondLogin.status, 200);
+  assert.equal(secondLogin.data.user.mustChangePassword, 0);
+  assert.equal((await request('/dashboard', 'GET', undefined, secondLogin.data.token)).status, 200);
+
+  // 7. Re-running initDB() must not overwrite existing student password
+  await initDB();
+  assert.equal((await login('INITPW-ADM1', newPassword)).status, 200);
+  assert.equal((await login('INITPW-ADM1', '123')).status, 401);
+
+  // 8. Frontend StudentsPage has no temporary-password generation/display UI during student creation or import
+  const studentsPageSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/StudentsPage.tsx'), 'utf8');
+  assert.equal(studentsPageSrc.includes('Student Created — Temporary Credentials'), false);
+  assert.equal(studentsPageSrc.includes('student_temporary_passwords'), false);
+});

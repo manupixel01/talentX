@@ -143,3 +143,36 @@ test('frontend evaluateAdminPassword enforces password strength rules accurately
   assert.equal(strong.valid, true);
   assert.equal(strong.label, 'Strong');
 });
+
+test('frontend Login has Student Login + unified sliding Staff & Management Login without duplicates', () => {
+  const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
+  assert.match(loginSrc, /Student Login/);
+  assert.match(loginSrc, /Student Registration/);
+  assert.match(loginSrc, /Staff &amp; Management Login/);
+  assert.match(loginSrc, /to="\/verify-certificate"/);
+  assert.match(loginSrc, /id="sliding-staff-login"/);
+  assert.match(loginSrc, /idPrefix="staff"/);
+  assert.equal(loginSrc.includes('sliding-admin-login'), false);
+  assert.equal(loginSrc.includes('sliding-tutor-login'), false);
+  assert.equal(loginSrc.includes('Staff &amp; Judge Portal'), false);
+  assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false);
+  for (const role of ['owner', 'superadmin', 'admin', 'judge', 'tutor', 'student']) {
+    assert.match(loginSrc, new RegExp(`${role}:\\s*'\\/${role}'`));
+  }
+
+  const ts = require('typescript');
+  const startIdx = loginSrc.indexOf('export const STAFF_LOGIN_ROLES');
+  const endIdx = loginSrc.indexOf('/* ─── Reusable login form');
+  assert.ok(startIdx !== -1 && endIdx > startIdx);
+  const transpiled = ts.transpileModule(loginSrc.slice(startIdx, endIdx), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const exportsObj = {};
+  const { getStaffPortalRejection } = new Function('exports', `${transpiled}; return exports;`)(exportsObj);
+  for (const staffRole of ['owner', 'superadmin', 'admin', 'tutor', 'judge']) {
+    assert.equal(getStaffPortalRejection(staffRole), null, `Expected staff portal to accept ${staffRole}`);
+  }
+  const stuMsg = getStaffPortalRejection('student');
+  assert.ok(stuMsg && /Student Login/i.test(stuMsg));
+  assert.ok(getStaffPortalRejection('unknown'));
+});

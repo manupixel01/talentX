@@ -148,12 +148,12 @@ test('events bulk-delete validation, judge deactivation finalization, and certif
     body: { name: 'Cert Student', prn: 'AUDITCERT01', class_course: 'CHE', semester: 1, gender: 'female' },
   });
   assert.equal(s1.status, 201);
-  assert.ok(s1.data.temporary_password);
-  const stuAuth = await login(s1.data.username, s1.data.temporary_password);
+  assert.equal(s1.data.temporary_password, undefined);
+  const stuAuth = await login(s1.data.username, '123');
   await rawRequest('/auth/change-password', {
     method: 'POST',
     token: stuAuth.token,
-    body: { currentPassword: s1.data.temporary_password, newPassword: 'StudentPass@123' },
+    body: { currentPassword: '123', newPassword: 'StudentPass@123' },
   });
 
   // Student can access certificate assets
@@ -305,11 +305,11 @@ test('league cancel completion, finished tournament guard, team deletion after c
     body: { name: 'Analytics Event', category_id: 1, date: '2026-11-15', max_participants: 20 },
   })).data;
   await pool.query('UPDATE students SET created_at = $1 WHERE id = $2', ['2025-01-15T10:00:00Z', sB.id]);
-  const stuBAuth = await login(sB.username, sB.temporary_password);
+  const stuBAuth = await login(sB.username, '123');
   await rawRequest('/auth/change-password', {
     method: 'POST',
     token: stuBAuth.token,
-    body: { currentPassword: sB.temporary_password, newPassword: 'StudentPass@123' },
+    body: { currentPassword: '123', newPassword: 'StudentPass@123' },
   });
   assert.equal((await rawRequest(`/registrations/event/${ev2.id}`, { method: 'POST', token: stuBAuth.token })).status, 201);
 

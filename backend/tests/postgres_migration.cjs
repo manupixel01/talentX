@@ -118,8 +118,8 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     login('admin1', 'Admin@123'),
     login('superadmin', 'Admin@123'),
     login('judge1', 'Judge@123'),
-    login(concurrentAdminCreates[0].data.username, concurrentAdminCreates[0].data.temporary_password),
-    login(concurrentAdminCreates[1].data.username, concurrentAdminCreates[1].data.temporary_password),
+    login(concurrentAdminCreates[0].data.username, '123'),
+    login(concurrentAdminCreates[1].data.username, '123'),
   ]);
   assert.equal(concurrentLogins.length, 5);
 

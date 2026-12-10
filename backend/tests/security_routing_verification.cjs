@@ -80,7 +80,7 @@ function resetFixtures() {
       role: 'student',
       is_active: true,
       approval_status: 'approved',
-      must_change_password: false,
+      must_change_password: true,
       failed_login_attempts: 0,
       locked_until: null,
     },
@@ -432,15 +432,28 @@ test('certificate verification handles empty, whitespace, long, XSS, SQL-like, v
   state.simulateCertDbError = false;
 });
 
-test('legacy student password 123 is rejected and invalidated, forced password change applies to students, lockout & session invalidation work', async () => {
+test('student initial password 123 login succeeds with forced password change, blocks protected routes, lockout & session invalidation work', async () => {
   resetFixtures();
 
-  // 1. Legacy password '123' is rejected (403) and overwritten immediately
+  // 1. Initial/legacy student password '123' authenticates and enforces first-login password change
   const legacyAttempt = await loginAs('LEGACY001', '123', '10.0.1.1');
-  assert.equal(legacyAttempt.status, 403);
-  const legacyUser = state.users.find((u) => u.id === 5);
-  assert.equal(legacyUser.must_change_password, true);
-  assert.equal(await bcrypt.compare('123', legacyUser.password_hash), false);
+  assert.equal(legacyAttempt.status, 200);
+  assert.equal(legacyAttempt.data.user.mustChangePassword, 1);
+
+  const blockedEventsLegacy = await api('/api/events', { token: legacyAttempt.data.token });
+  assert.equal(blockedEventsLegacy.status, 403);
+  assert.equal(blockedEventsLegacy.data.code, 'MUST_CHANGE_PASSWORD');
+
+  const legacyChg = await api('/api/auth/change-password', {
+    method: 'POST',
+    token: legacyAttempt.data.token,
+    body: { currentPassword: '123', newPassword: 'LegacyStrong@123' },
+    forwardedFor: '10.0.1.1',
+  });
+  assert.equal(legacyChg.status, 200);
+  assert.equal((await api('/api/events', { token: legacyAttempt.data.token })).status, 200);
+  assert.equal((await loginAs('LEGACY001', '123', '10.0.1.1')).status, 401);
+  assert.equal((await loginAs('LEGACY001', 'LegacyStrong@123', '10.0.1.1')).status, 200);
 
   // 2. Student logging in with unique temp password must change password before using protected APIs
   const stuFirst = await loginAs('PRN2026001', 'UniqueStuTemp@1', '10.0.1.2');

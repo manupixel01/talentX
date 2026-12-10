@@ -135,13 +135,14 @@ test('owner login works via auth API, enforces first-login password change, pres
     },
   });
   assert.equal(stuCreate.status, 201);
-  const stuTempLogin = await login('OWNERSTU001', stuCreate.data.temporary_password);
+  assert.equal(stuCreate.data.temporary_password, undefined);
+  const stuTempLogin = await login('OWNERSTU001', '123');
   const stuPw = `StuStrong#${crypto.randomBytes(4).toString('hex')}1A`;
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: stuTempLogin.token,
-      body: { currentPassword: stuCreate.data.temporary_password, newPassword: stuPw },
+      body: { currentPassword: '123', newPassword: stuPw },
     })).status,
     200
   );

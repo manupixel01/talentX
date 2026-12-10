@@ -204,50 +204,6 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
   return { status: 'created' };
 }
 
-async function invalidateLegacyDefaultStudentPasswords(): Promise<void> {
-  const marker = await prisma.systemSetting.findUnique({
-    where: { key: 'legacy_student_default_pw_invalidated' },
-    select: { value: true },
-  });
-  if (marker?.value === 'true') return;
-
-  const studentUsers = await prisma.user.findMany({
-    where: { role: 'student' },
-    select: { id: true, password_hash: true },
-  });
-
-  const legacyIds: number[] = [];
-  for (const user of studentUsers) {
-    if (user.password_hash && (await bcrypt.compare('123', user.password_hash))) {
-      legacyIds.push(user.id);
-    }
-  }
-
-  if (legacyIds.length > 0) {
-    const replacements = await Promise.all(
-      legacyIds.map(async (id) => ({
-        id,
-        hash: await hashPassword(crypto.randomBytes(24).toString('hex')),
-      }))
-    );
-    await prisma.$transaction(async (tx) => {
-      for (const item of replacements) {
-        await tx.user.update({
-          where: { id: item.id },
-          data: { password_hash: item.hash, must_change_password: true },
-        });
-      }
-      await tx.session.deleteMany({ where: { user_id: { in: legacyIds } } });
-    });
-  }
-
-  await prisma.systemSetting.upsert({
-    where: { key: 'legacy_student_default_pw_invalidated' },
-    update: { value: 'true' },
-    create: { key: 'legacy_student_default_pw_invalidated', value: 'true' },
-  });
-}
-
 export function initDB(): Promise<void> {
   if (globalForDb.__initPromise) return globalForDb.__initPromise;
   globalForDb.__initPromise = (async () => {
@@ -293,7 +249,6 @@ export function initDB(): Promise<void> {
     }
 
     await ensureOwnerAccount();
-    await invalidateLegacyDefaultStudentPasswords();
 
     // Safely promote any historical pending event registrations on unlocked events without scores so they remain accessible
     await pool.query(

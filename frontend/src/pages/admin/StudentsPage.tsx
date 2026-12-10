@@ -19,11 +19,9 @@ import ExcelJS from 'exceljs';
 function AddStudentModal({
   onClose,
   departmentCode,
-  onCreated,
 }: {
   onClose: () => void;
   departmentCode?: string;
-  onCreated: (creds: { name: string; username: string; chest_number: string; temporary_password: string }) => void;
 }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: '', prn: '', admission_number: '', class_course: departmentCode || '', division: '', semester: '1', gender: '', phone: '', email: '' });
@@ -31,14 +29,8 @@ function AddStudentModal({
   const mut = useMutation({
     mutationFn: () => api.post('/students', form),
     onSuccess: (res) => {
-      toast.success(`Student created! Username: ${res.data.username}, Chest: ${res.data.chest_number}`);
+      toast.success(`Student created! Username: ${res.data.username}, Chest: ${res.data.chest_number}. First-time password change required.`);
       queryClient.invalidateQueries({ queryKey: ['students'] });
-      onCreated({
-        name: form.name,
-        username: res.data.username,
-        chest_number: res.data.chest_number,
-        temporary_password: res.data.temporary_password,
-      });
       onClose();
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to add student')
@@ -308,20 +300,19 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle size={18} />
-                  <span>Import complete: <strong>{importSummary.created}</strong> created, <strong>{importSummary.updated}</strong> updated, <strong>{importSummary.skipped}</strong> skipped.</span>
+                  <span>Import complete: <strong>{importSummary.created}</strong> created, <strong>{importSummary.updated}</strong> updated, <strong>{importSummary.skipped}</strong> skipped. New students must change their initial password on first login.</span>
                 </div>
-                {Array.isArray(importSummary.generatedCredentials) && importSummary.generatedCredentials.length > 0 && (
+                {Array.isArray(importSummary.createdStudents) && importSummary.createdStudents.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => exportToExcel(importSummary.generatedCredentials, [
+                    onClick={() => exportToExcel(importSummary.createdStudents, [
                       { header: 'PRN / Username', key: 'username' },
                       { header: 'Name', key: 'name' },
                       { header: 'Chest Number', key: 'chest_number' },
-                      { header: 'Temporary Password', key: 'temporary_password' },
-                    ], 'student_temporary_passwords')}
+                    ], 'imported_students')}
                     className="btn-secondary btn-sm shrink-0"
                   >
-                    <Download size={14} /> Download Credentials ({importSummary.generatedCredentials.length})
+                    <Download size={14} /> Download Imported List ({importSummary.createdStudents.length})
                   </button>
                 )}
               </div>
@@ -703,7 +694,6 @@ export function StudentsPage() {
         <AddStudentModal
           onClose={() => setShowAdd(false)}
           departmentCode={user?.role === 'tutor' ? user.departmentCode : undefined}
-          onCreated={(creds) => setIssuedCreds({ title: 'Student Created — Temporary Credentials', ...creds })}
         />
       )}
       {showImport && <BulkImportModal onClose={() => setShowImport(false)} departmentCode={user?.role === 'tutor' ? user.departmentCode : undefined} />}

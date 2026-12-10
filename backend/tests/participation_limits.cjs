@@ -73,11 +73,12 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
       body: { name, prn, class_course: 'CHE', semester: 1, gender: 'male' },
     });
     assert.equal(created.status, 201, JSON.stringify(created.data));
-    const tok = await login(prn, created.data.temporary_password);
+    assert.equal(created.data.temporary_password, undefined);
+    const tok = await login(prn, '123');
     const ch = await request('/auth/change-password', {
       method: 'POST',
       token: tok,
-      body: { currentPassword: created.data.temporary_password, newPassword: 'StudentLimit@123' },
+      body: { currentPassword: '123', newPassword: 'StudentLimit@123' },
     });
     assert.equal(ch.status, 200, JSON.stringify(ch.data));
     return { id: created.data.id, prn, token: tok };

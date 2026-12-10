@@ -1,8 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
-  Award, Eye, EyeOff, Loader, GraduationCap, ChevronDown,
-  Shield, Lock, UserPlus, Trophy, Music, Zap, UserCog, Gavel, Copy, Check
+  Award, Eye, EyeOff, Loader, GraduationCap,
+  Shield, UserPlus, Trophy, Music, Zap, Copy, Check, X
 } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../store/authStore';
@@ -16,6 +16,16 @@ function getFriendlyAuthError(err: any, fallback: string): string {
   return err.response?.data?.error || fallback;
 }
 
+export const STAFF_LOGIN_ROLES = new Set(['owner', 'superadmin', 'admin', 'tutor', 'judge']);
+
+export function getStaffPortalRejection(role?: string): string | null {
+  if (role && STAFF_LOGIN_ROLES.has(role)) return null;
+  if (role === 'student') {
+    return 'Student accounts cannot sign in here. Please use Student Login.';
+  }
+  return 'Access denied. Only authorized staff accounts can sign in here.';
+}
+
 /* ─── Reusable login form ─────────────────────────────────────── */
 function LoginForm({
   idPrefix,
@@ -24,6 +34,7 @@ function LoginForm({
   identifierLabel = 'Username',
   identifierPlaceholder,
   dark = false,
+  validateAuthenticatedRole,
 }: {
   idPrefix: string;
   buttonClass: string;
@@ -31,6 +42,7 @@ function LoginForm({
   identifierLabel?: string;
   identifierPlaceholder?: string;
   dark?: boolean;
+  validateAuthenticatedRole?: (role?: string) => string | null;
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -54,7 +66,15 @@ function LoginForm({
     setLoading(true);
     try {
       const res = await api.post('/auth/login', { username: trimmed, password });
-      const { token, user } = res.data;
+      const { token, user } = res.data || {};
+      const roleError = validateAuthenticatedRole ? validateAuthenticatedRole(user?.role) : null;
+      if (!token || !user || roleError) {
+        if (token) {
+          api.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        }
+        setError(roleError || 'Invalid credentials. Please try again.');
+        return;
+      }
       login(token, user);
       toast.success(`Welcome, ${user.name}!`);
       onSuccess(user, navigate);
@@ -356,8 +376,8 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
 
 /* ─── Main Login page ─────────────────────────────────────────── */
 export default function Login() {
-  const adminSectionRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
+  const [staffOpen, setStaffOpen] = useState(false);
   const { token, user, logout } = useAuthStore();
 
   const routeAfterLogin = (authenticatedUser: any, navigate: any) => {
@@ -374,10 +394,6 @@ export default function Login() {
       student: '/student',
     };
     navigate(routes[authenticatedUser.role] || '/');
-  };
-
-  const scrollToAdmin = () => {
-    adminSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -484,7 +500,7 @@ export default function Login() {
                   />
                   <div className="mt-5 p-3 bg-emerald-50 border border-emerald-100 rounded-lg">
                     <p className="text-xs text-emerald-800 text-center leading-relaxed">
-                      Sign in with your PRN and the unique temporary password issued to you. First-time students will be prompted to set a personal password.
+                      Sign in with your PRN and password (use your issued initial password for first-time login). First-time students will be prompted to set a personal password.
                     </p>
                   </div>
                 </>
@@ -500,15 +516,22 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Tutor link & Scroll-down hint */}
-          <div className="mt-6 flex flex-col items-center gap-4">
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link
-                to="/tutor/login"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-indigo-200 hover:text-white transition-colors"
+          {/* Staff & Management Login pill + Verify Certificate pill */}
+          <div className="mt-6 flex flex-col items-center w-full">
+            <div className="flex flex-wrap items-center justify-center gap-3" role="group" aria-label="Additional access">
+              <button
+                type="button"
+                onClick={() => setStaffOpen((open) => !open)}
+                aria-expanded={staffOpen}
+                aria-controls="sliding-staff-login"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-semibold transition-all duration-200 ${
+                  staffOpen
+                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-950/40'
+                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-indigo-200 hover:text-white'
+                }`}
               >
-                <Shield size={14} className="text-indigo-300" /> Tutor Login
-              </Link>
+                <Shield size={14} className={staffOpen ? 'text-white' : 'text-indigo-300'} /> Staff &amp; Management Login
+              </button>
               <Link
                 to="/verify-certificate"
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-emerald-200 hover:text-white transition-colors"
@@ -516,141 +539,54 @@ export default function Login() {
                 <Award size={14} className="text-emerald-300" /> Verify Certificate
               </Link>
             </div>
-            <button
-              type="button"
-              onClick={scrollToAdmin}
-              className="inline-flex flex-col items-center gap-1 text-white/60 hover:text-white/90 transition-colors group"
+
+            {/* Unified sliding Staff & Management Login section */}
+            <div
+              id="sliding-staff-login"
+              aria-hidden={!staffOpen}
+              className={`w-full grid transition-all duration-300 ease-out ${
+                staffOpen
+                  ? 'mt-4 grid-rows-[1fr] opacity-100 translate-y-0 visible'
+                  : 'mt-0 grid-rows-[0fr] opacity-0 -translate-y-2 invisible pointer-events-none'
+              }`}
             >
-              <span className="text-xs">Admin / Judge / Staff login</span>
-              <ChevronDown
-                size={20}
-                className="animate-bounce group-hover:text-white"
-              />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════
-          STAFF PORTAL SECTION  (below the fold)
-          ══════════════════════════════════════ */}
-      <section
-        ref={adminSectionRef}
-        className="min-h-[100dvh] flex flex-col items-center justify-center p-4 py-12 bg-slate-950 relative"
-      >
-        {/* Background decorative blob */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-20 right-20 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl" />
-          <div className="absolute bottom-20 left-20 w-80 h-80 bg-blue-500/5 rounded-full blur-3xl" />
-        </div>
-
-        <div className="relative w-full max-w-5xl">
-
-          {/* Section header */}
-          <div className="text-center mb-10">
-            <div className="inline-flex items-center justify-center w-12 h-12 bg-white/5 rounded-2xl mb-3 ring-1 ring-white/10">
-              <Lock size={22} className="text-gray-300" />
-            </div>
-            <h2 className="text-2xl font-bold text-white">Staff &amp; Judge Portal</h2>
-            <p className="text-gray-400 mt-1 text-sm">
-              For super administrators, administrators, and assigned event judges
-            </p>
-          </div>
-
-          {/* Three-column cards: Super Admin + Admin + Judge */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-
-            {/* Super Admin card */}
-            <div className="bg-gray-900 rounded-2xl overflow-hidden ring-1 ring-white/10">
-              <div className="bg-gradient-to-r from-indigo-700 to-violet-700 p-4 flex items-center gap-3">
-                <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center">
-                  <Shield size={18} className="text-white" />
+              <div className="overflow-hidden">
+                <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+                  <div className="bg-gradient-to-r from-indigo-700 to-violet-700 px-5 py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
+                        <Shield size={16} className="text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="font-bold text-white text-sm leading-tight">Staff &amp; Management Login</h2>
+                        <p className="text-indigo-100 text-xs truncate">Admins, tutors, judges &amp; system management</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStaffOpen(false)}
+                      aria-label="Close Staff & Management Login"
+                      className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div className="p-5 sm:p-6">
+                    <LoginForm
+                      idPrefix="staff"
+                      buttonClass="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800"
+                      onSuccess={routeAfterLogin}
+                      identifierLabel="Username"
+                      identifierPlaceholder="Enter your username"
+                      validateAuthenticatedRole={getStaffPortalRejection}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-bold text-white text-sm">Super Admin</h3>
-                  <p className="text-indigo-100 text-xs">Full system control</p>
-                </div>
-              </div>
-              <div className="p-5">
-                <LoginForm
-                  idPrefix="superadmin"
-                  dark
-                  buttonClass="bg-indigo-600 hover:bg-indigo-700"
-                  onSuccess={routeAfterLogin}
-                />
-              </div>
-            </div>
-
-            {/* Admin card */}
-            <div className="bg-gray-900 rounded-2xl overflow-hidden ring-1 ring-white/10">
-              <div className="bg-gradient-to-r from-blue-700 to-cyan-700 p-4 flex items-center gap-3">
-                <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center">
-                  <UserCog size={18} className="text-white" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-sm">Admin</h3>
-                  <p className="text-blue-100 text-xs">Manage students &amp; events</p>
-                </div>
-              </div>
-              <div className="p-5">
-                <LoginForm
-                  idPrefix="admin"
-                  dark
-                  buttonClass="bg-blue-600 hover:bg-blue-700"
-                  onSuccess={routeAfterLogin}
-                />
-              </div>
-            </div>
-
-            {/* Judge card */}
-            <div className="bg-gray-900 rounded-2xl overflow-hidden ring-1 ring-white/10">
-              <div className="bg-gradient-to-r from-purple-700 to-fuchsia-700 p-4 flex items-center gap-3">
-                <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center">
-                  <Gavel size={18} className="text-white" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-sm">Judge / Official</h3>
-                  <p className="text-purple-100 text-xs">Score assigned events</p>
-                </div>
-              </div>
-              <div className="p-5">
-                <LoginForm
-                  idPrefix="judge"
-                  dark
-                  buttonClass="bg-purple-600 hover:bg-purple-700"
-                  onSuccess={routeAfterLogin}
-                  identifierLabel="Judge Username"
-                  identifierPlaceholder="Enter assigned judge username"
-                />
               </div>
             </div>
           </div>
 
-          {/* Judge info banner */}
-          <div className="bg-gray-900/60 border border-white/10 rounded-xl p-5 text-center ring-1 ring-white/5">
-            <div className="flex items-center justify-center gap-2 mb-2">
-              <div className="w-7 h-7 bg-purple-500/20 rounded-lg flex items-center justify-center">
-                <Trophy size={14} className="text-purple-300" />
-              </div>
-              <span className="text-white font-semibold text-sm">Judge Login Instructions</span>
-            </div>
-            <p className="text-gray-300 text-xs leading-relaxed max-w-2xl mx-auto">
-              Judge accounts are created by administrators when you are assigned to an event or tournament match.
-              Sign in using the <strong>Judge / Official</strong> form above with the username and temporary password provided by your administrator.
-              On your first sign-in, you will set a personal password and complete your contact profile (name, email, and phone) before scoring assigned events.
-            </p>
-          </div>
-
-          <div className="mt-6 flex items-center justify-center gap-5 flex-wrap">
-            <Link to="/tutor/login" className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 hover:text-indigo-200 underline underline-offset-4">
-              <Shield size={14} /> Tutor Login
-            </Link>
-            <Link to="/verify-certificate" className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-300 hover:text-indigo-200 underline underline-offset-4">
-              <Award size={14} /> Public Certificate Verification Portal
-            </Link>
-          </div>
-
-          <p className="text-center text-gray-500 text-xs mt-4">
+          <p className="text-center text-gray-400/80 text-xs mt-6">
             &copy; {new Date().getFullYear()} TalentX. All rights reserved.
           </p>
         </div>

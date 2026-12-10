@@ -71,11 +71,11 @@ test('department sports teams, PRN invites, tournaments, event registrations, no
   await createStu('CE Player Two', 'PRNCE002', 'CE');
   const sMe1 = await createStu('ME Captain', 'PRNME001', 'ME');
 
-  const tokChe1 = await completePasswordChange(await login(s1.username, s1.temporary_password), s1.temporary_password, 'StudentTest@12345');
-  const tokChe2 = await completePasswordChange(await login(s2.username, s2.temporary_password), s2.temporary_password, 'StudentTest@12345');
-  const tokChe3 = await completePasswordChange(await login(s3.username, s3.temporary_password), s3.temporary_password, 'StudentTest@12345');
-  const tokCe1 = await completePasswordChange(await login(sCe1.username, sCe1.temporary_password), sCe1.temporary_password, 'StudentTest@12345');
-  const tokMe1 = await completePasswordChange(await login(sMe1.username, sMe1.temporary_password), sMe1.temporary_password, 'StudentTest@12345');
+  const tokChe1 = await completePasswordChange(await login(s1.username, '123'), '123', 'StudentTest@12345');
+  const tokChe2 = await completePasswordChange(await login(s2.username, '123'), '123', 'StudentTest@12345');
+  const tokChe3 = await completePasswordChange(await login(s3.username, '123'), '123', 'StudentTest@12345');
+  const tokCe1 = await completePasswordChange(await login(sCe1.username, '123'), '123', 'StudentTest@12345');
+  const tokMe1 = await completePasswordChange(await login(sMe1.username, '123'), '123', 'StudentTest@12345');
 
   const teamCheRes = await request('/teams', 'POST', { name: 'CHE United', sport: 'Football', max_members: 2, allow_member_leave: true }, tokChe1);
   assert.equal(teamCheRes.status, 201, JSON.stringify(teamCheRes.data));
