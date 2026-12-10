@@ -12,7 +12,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <App />
-        <Toaster position="top-right" toastOptions={{ duration: 3000 }} />
+        <Toaster position="top-right" containerStyle={{ top: 64 }} toastOptions={{ duration: 3000 }} />
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>

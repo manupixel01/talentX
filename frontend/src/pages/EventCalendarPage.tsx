@@ -263,16 +263,16 @@ export function EventCalendarPage() {
       </div>
 
       {view !== 'agenda' && (
-        <div className="flex items-center justify-between bg-white px-4 py-3 rounded-xl border border-gray-100">
-          <button type="button" onClick={() => stepPeriod(-1)} className="btn-secondary btn-sm"><ChevronLeft size={16} /></button>
-          <div className="text-center">
-            <h3 className="font-bold text-gray-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 sm:px-4 py-3 rounded-xl border border-gray-100">
+          <button type="button" aria-label="Previous period" onClick={() => stepPeriod(-1)} className="btn-secondary btn-sm"><ChevronLeft size={16} /></button>
+          <div className="text-center flex-1 min-w-[140px]">
+            <h3 className="font-bold text-sm sm:text-base text-gray-900">
               {cursorDate.toLocaleDateString(undefined, view === 'month' ? { month: 'long', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}
             </h3>
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setCursorDate(new Date())} className="btn-secondary btn-sm">Today</button>
-            <button type="button" onClick={() => stepPeriod(1)} className="btn-secondary btn-sm"><ChevronRight size={16} /></button>
+            <button type="button" aria-label="Next period" onClick={() => stepPeriod(1)} className="btn-secondary btn-sm"><ChevronRight size={16} /></button>
           </div>
         </div>
       )}

@@ -43,7 +43,9 @@ export default function TutorLogin() {
         }
         setError(
           `Access denied. This portal is only for Tutor accounts${
-            authenticatedUser?.role ? ` (signed-in account is ${authenticatedUser.role})` : ''
+            authenticatedUser?.role && authenticatedUser.role !== 'owner'
+              ? ` (signed-in account is ${authenticatedUser.role})`
+              : ''
           }. Please use the Main Login page.`
         );
         return;

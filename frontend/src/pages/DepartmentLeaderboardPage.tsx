@@ -49,12 +49,12 @@ export function DepartmentLeaderboardPage() {
     );
     return (
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setSelectedDept(null)} className="p-2 bg-white border rounded-lg hover:bg-gray-50">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" aria-label="Back to leaderboard" onClick={() => setSelectedDept(null)} className="p-2 bg-white border rounded-lg hover:bg-gray-50 shrink-0">
             <ArrowLeft size={18} />
           </button>
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">{deptDetail.department_name} ({deptDetail.department_code})</h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 break-words">{deptDetail.department_name} ({deptDetail.department_code})</h2>
             <p className="text-sm text-gray-500">Detailed department Arts & Sports performance{academicYear ? ` · ${academicYear}` : ''}</p>
           </div>
         </div>

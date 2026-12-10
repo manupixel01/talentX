@@ -3,9 +3,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Judge } from '../../types';
-import { X, UserPlus, Trash2, Download, FileSpreadsheet, FileText as PdfIcon, KeyRound, Eye, EyeOff } from 'lucide-react';
+import { X, UserPlus, Trash2, KeyRound, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 
 function validateJudgePassword(password: string, confirmPassword: string): string | null {
@@ -20,6 +22,7 @@ function validateJudgePassword(password: string, confirmPassword: string): strin
 }
 
 function JudgeModal({ onClose, existing }: { onClose: () => void; existing?: Judge }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [form, setForm] = useState({
@@ -83,11 +86,11 @@ function JudgeModal({ onClose, existing }: { onClose: () => void; existing?: Jud
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Judge' : 'Add Judge'}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">{existing ? 'Edit Judge' : 'Add Judge'}</h2>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Judge' : 'Add Judge'} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold">{existing ? 'Edit Judge' : 'Add Judge'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
         
         {!existing && (
@@ -198,6 +201,7 @@ function JudgeModal({ onClose, existing }: { onClose: () => void; existing?: Jud
 }
 
 function ResetJudgePasswordModal({ judge, onClose }: { judge: Judge; onClose: () => void }) {
+  useDialogA11y(true, onClose);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -229,16 +233,16 @@ function ResetJudgePasswordModal({ judge, onClose }: { judge: Judge; onClose: ()
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={`Reset password for ${judge.name}`}>
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <div>
-            <h2 className="text-xl font-bold">Reset Judge Password</h2>
-            <p className="text-xs text-gray-500 mt-0.5">{judge.name} (@{judge.username})</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={`Reset password for ${judge.name}`} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold">Reset Judge Password</h2>
+            <p className="text-xs text-gray-500 mt-0.5 truncate">{judge.name} (@{judge.username})</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0"><X size={20} /></button>
         </div>
-        <div className="p-6 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll">
           {formError && (
             <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
               {formError}
@@ -302,6 +306,7 @@ function ResetJudgePasswordModal({ judge, onClose }: { judge: Judge; onClose: ()
 }
 
 function AssignEventsModal({ judge, onClose }: { judge: Judge; onClose: () => void }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const { data: events, isLoading } = useQuery({ queryKey: ['events'], queryFn: async () => (await api.get('/events')).data });
   const [selectedIds, setSelectedIds] = useState<number[]>(
@@ -324,13 +329,13 @@ function AssignEventsModal({ judge, onClose }: { judge: Judge; onClose: () => vo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Assign Events">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">Assign Events for {judge.name}</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Assign Events" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold min-w-0 break-words">Assign Events for {judge.name}</h2>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0"><X size={20} /></button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-6 mobile-modal-scroll flex-1">
           {isLoading ? <LoadingSpinner /> : (
             <div className="space-y-2">
               {events?.filter((e: any) => e.status !== 'completed' && e.status !== 'cancelled').map((e: any) => (
@@ -408,14 +413,11 @@ export function JudgesPage() {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-2xl font-bold">Judges</h2>
-        <div className="flex gap-2">
-          <div className="dropdown relative group">
-            <button type="button" aria-haspopup="true" className="btn-secondary flex items-center gap-2"><Download size={16} /> Export Filtered</button>
-            <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50">
-              <button type="button" onClick={() => exportToExcel(judges || [], exportColumns, 'Filtered_Judges')} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><FileSpreadsheet size={16}/> Export Excel</button>
-              <button type="button" onClick={() => exportToPDF(judges || [], exportColumns, 'Filtered_Judges', 'Judges Report', getFilterSubtitle())} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><PdfIcon size={16}/> Export PDF</button>
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <ExportMenu
+            onExportExcel={() => exportToExcel(judges || [], exportColumns, 'Filtered_Judges')}
+            onExportPDF={() => exportToPDF(judges || [], exportColumns, 'Filtered_Judges', 'Judges Report', getFilterSubtitle())}
+          />
           <button onClick={() => setShowModal({ show: true })} className="btn-primary flex items-center gap-2"><UserPlus size={16} /> Add Judge</button>
         </div>
       </div>

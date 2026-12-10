@@ -49,6 +49,12 @@ router.post('/login', async (req: any, res: Response) => {
     let user = await prisma.user.findUnique({ where: { username: cleanUsername } });
 
     if (!user) {
+      user = await prisma.user.findFirst({
+        where: { username: { equals: cleanUsername, mode: 'insensitive' } },
+      });
+    }
+
+    if (!user) {
       const student = await prisma.student.findFirst({
         where: { prn: { equals: cleanUsername, mode: 'insensitive' } },
         select: { user_id: true },
@@ -149,8 +155,8 @@ router.post('/login', async (req: any, res: Response) => {
 
     await logAction(user.id, 'login', 'user', user.id.toString(), 'User logged in');
     res.json({ token, user: payload });
-  } catch (e: any) {
-    res.status(500).json({ error: e.message || 'Login failed' });
+  } catch {
+    res.status(500).json({ error: 'Login failed' });
   }
 });
 

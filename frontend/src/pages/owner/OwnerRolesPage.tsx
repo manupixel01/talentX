@@ -6,6 +6,7 @@ import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { formatDate } from '../../lib/utils';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { evaluateAdminPassword } from '../admin/AdminsPage';
 
 interface PrivilegedUser {
@@ -33,6 +34,7 @@ function OneTimeTempModal({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  useDialogA11y(true, onClose);
 
   const handleCopy = async () => {
     try {
@@ -46,18 +48,18 @@ function OneTimeTempModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col">
-        <div className="flex items-center justify-between p-6 border-b">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={20} className="text-emerald-600" />
-            <h2 className="text-lg font-bold">{title}</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
+            <h2 className="text-base sm:text-lg font-bold break-words">{title}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1 hover:bg-gray-100 rounded-lg">
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0">
             <X size={20} />
           </button>
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
           <p className="text-sm text-gray-600">
             Save this temporary password now. It will not be shown again, and the user will be required to change it on first login.
           </p>
@@ -92,6 +94,7 @@ function PrivilegedUserModal({
   onTemporaryCreated: (info: { username: string; temporaryPassword: string; title: string }) => void;
 }) {
   const queryClient = useQueryClient();
+  useDialogA11y(true, onClose);
   const [passwordMode, setPasswordMode] = useState<'custom' | 'temporary'>('custom');
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -175,15 +178,15 @@ function PrivilegedUserModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">{existing ? 'Edit Privileged Account' : 'Create Superadmin / Admin'}</h2>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1 hover:bg-gray-100 rounded-lg">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Privileged Account' : 'Create Superadmin / Admin'} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold min-w-0 break-words">{existing ? 'Edit Privileged Account' : 'Create Superadmin / Admin'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0">
             <X size={20} />
           </button>
         </div>
-        <div className="p-6 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
           {formError && (
             <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
               {formError}

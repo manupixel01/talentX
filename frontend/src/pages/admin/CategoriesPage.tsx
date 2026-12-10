@@ -5,8 +5,10 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Category } from '../../types';
 import { Palette, Trophy, Medal, X, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 function CategoryModal({ onClose, existing }: { onClose: () => void; existing?: Category }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     name: existing?.name || '',
@@ -26,13 +28,13 @@ function CategoryModal({ onClose, existing }: { onClose: () => void; existing?: 
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Category' : 'Add Category'}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">{existing ? 'Edit Category' : 'Add Category'}</h2>
-          <button type="button" aria-label="Close modal" onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Category' : 'Add Category'} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold">{existing ? 'Edit Category' : 'Add Category'}</h2>
+          <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
           <div><label htmlFor="cat-name" className="form-label">Name *</label><input id="cat-name" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
           <div><label htmlFor="cat-desc" className="form-label">Description</label><textarea id="cat-desc" className="form-input" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} /></div>
           <div className="grid grid-cols-2 gap-4">
@@ -44,7 +46,7 @@ function CategoryModal({ onClose, existing }: { onClose: () => void; existing?: 
             </div>
           </div>
         </div>
-        <div className="flex gap-3 p-6 border-t">
+        <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button type="button" onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button type="button" onClick={() => mut.mutate()} disabled={!form.name || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Saving...' : 'Save'}</button>
         </div>
@@ -69,7 +71,7 @@ export function CategoriesPage() {
   
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <h2 className="text-2xl font-bold">Categories</h2>
         <button onClick={() => setShowModal({ show: true })} className="btn-primary flex items-center gap-2"><Plus size={16} /> Add Category</button>
       </div>

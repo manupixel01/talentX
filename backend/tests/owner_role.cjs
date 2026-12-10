@@ -59,9 +59,16 @@ async function login(username, password) {
 
 test('frontend Student Login has no hardcoded owner username checks and routes dynamically by backend role', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
+  const dashSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/Dashboard.tsx'), 'utf8');
+  const tutorLoginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/TutorLogin.tsx'), 'utf8');
   assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false, 'Frontend must never hardcode owner username');
   assert.match(loginSrc, /owner:\s*'\/owner'/);
   assert.match(loginSrc, /student:\s*'\/student'/);
+  assert.match(loginSrc, /autoCapitalize="none"/);
+  assert.match(dashSrc, /Owner Dashboard/);
+  assert.match(dashSrc, /Super Admin Dashboard/);
+  assert.match(dashSrc, /Admin Dashboard/);
+  assert.match(tutorLoginSrc, /authenticatedUser\.role\s*!==\s*'owner'/);
 });
 
 test('owner login works via auth API, enforces first-login password change, preserves student login and invalid errors', async () => {
@@ -104,8 +111,45 @@ test('owner login works via auth API, enforces first-login password change, pres
   assert.equal(unlocked.user.role, 'owner');
   assert.equal(unlocked.user.mustChangePassword, 0);
 
-  // Re-running initDB does NOT overwrite or reset existing owner password or existing accounts/data
+  // Old initial password is rejected immediately after password change
+  const oldPwAttempt = await request('/auth/login', {
+    method: 'POST',
+    body: { username: 'amanpixel01', password: ownerInitPw },
+  });
+  assert.equal(oldPwAttempt.status, 401);
+  assert.equal(oldPwAttempt.data.error, 'Invalid credentials');
+
+  // Case-insensitive username login (e.g. mobile keyboard auto-capitalization) & /auth/me session check
+  const ciLogin = await login('AmanPixel01', ownerFinalPw);
+  assert.equal(ciLogin.user.role, 'owner');
+  assert.equal(ciLogin.user.username, 'amanpixel01');
+  const meRes = await request('/auth/me', { token: ciLogin.token });
+  assert.equal(meRes.status, 200);
+  assert.equal(meRes.data.role, 'owner');
+  assert.equal(meRes.data.mustChangePassword, 0);
+
+  // Concurrent & repeated initDB / ensureOwnerAccount calls never duplicate or overwrite existing Owner
   const db = require('../dist/db/database');
+  const prevOwnerPw = process.env.OWNER_INITIAL_PASSWORD;
+  process.env.OWNER_INITIAL_PASSWORD = `DifferentValid#${crypto.randomBytes(6).toString('hex')}1A`;
+  try {
+    const concurrentResults = await Promise.all([
+      db.ensureOwnerAccount(),
+      db.ensureOwnerAccount(),
+      db.ensureOwnerAccount(),
+    ]);
+    for (const r of concurrentResults) {
+      assert.equal(r.status, 'exists');
+    }
+    db.resetInitState();
+    await db.initDB();
+  } finally {
+    process.env.OWNER_INITIAL_PASSWORD = prevOwnerPw;
+  }
+  const { rows: ownerCountRows } = await pool.query(`SELECT COUNT(*)::int AS count FROM users WHERE role = 'owner'`);
+  assert.equal(ownerCountRows[0].count, 1);
+
+  // Re-running initDB does NOT overwrite or reset existing owner password or existing accounts/data
   const beforeAdminRes = await pool.query(
     `SELECT id, username, role, password_hash FROM users WHERE username IN ('superadmin', 'admin1', 'admin2') ORDER BY id`
   );
@@ -158,6 +202,30 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
   const admin = await login('admin1', 'Admin@123');
   const judge = await login('judge1', 'Judge@123');
 
+  // Create a tutor to verify tutors are also blocked from /owner/* routes
+  const tutorCreate = await request('/tutors', {
+    method: 'POST',
+    token: sa.token,
+    body: {
+      name: 'Owner Test Tutor',
+      username: 'owner_test_tutor',
+      department_code: 'CHE',
+      password: 'TutorStrong#123A',
+    },
+  });
+  assert.equal(tutorCreate.status, 201, JSON.stringify(tutorCreate.data));
+  const tutorTempLogin = await login('owner_test_tutor', 'TutorStrong#123A');
+  const tutorFinalPw = `TutorFinal#${crypto.randomBytes(4).toString('hex')}1A`;
+  assert.equal(
+    (await request('/auth/change-password', {
+      method: 'POST',
+      token: tutorTempLogin.token,
+      body: { currentPassword: 'TutorStrong#123A', newPassword: tutorFinalPw },
+    })).status,
+    200
+  );
+  const tutor = await login('owner_test_tutor', tutorFinalPw);
+
   // Re-fetch owner row ids directly from DB to verify protection & hidden status
   const { rows: ownerRows } = await pool.query(
     `SELECT u.id AS user_id, a.id AS admin_id
@@ -168,9 +236,9 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
   assert.equal(ownerRows.length, 1);
   const ownerIds = ownerRows[0];
 
-  // Unauthenticated, judge, admin, and superadmin CANNOT access /api/owner/*
+  // Unauthenticated, judge, tutor, admin, and superadmin CANNOT access /api/owner/*
   assert.equal((await request('/owner/overview')).status, 401);
-  for (const tok of [judge.token, admin.token, sa.token]) {
+  for (const tok of [judge.token, tutor.token, admin.token, sa.token]) {
     assert.equal((await request('/owner/overview', { token: tok })).status, 403);
     assert.equal((await request('/owner/privileged-users', { token: tok })).status, 403);
     assert.equal(
@@ -183,32 +251,34 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
     );
   }
 
-  // Superadmin CANNOT view, modify, deactivate, delete, impersonate, or reset owner
+  // Ordinary Admin AND Superadmin CANNOT view, modify, deactivate, delete, impersonate, or reset owner
+  for (const tok of [admin.token, sa.token]) {
+    assert.equal((await request(`/admins/${ownerIds.admin_id}`, { token: tok })).status, sa.token === tok ? 404 : 403);
+    assert.equal(
+      (await request(`/admins/${ownerIds.admin_id}`, { method: 'PUT', token: tok, body: { name: 'Hijack' } })).status,
+      sa.token === tok ? 404 : 403
+    );
+    assert.equal(
+      (await request(`/admins/${ownerIds.admin_id}/status`, { method: 'PATCH', token: tok, body: { is_active: false } })).status,
+      sa.token === tok ? 404 : 403
+    );
+    assert.equal(
+      (await request(`/admins/${ownerIds.admin_id}`, { method: 'DELETE', token: tok })).status,
+      sa.token === tok ? 404 : 403
+    );
+    assert.equal(
+      (await request(`/auth/admin-reset-password/${ownerIds.user_id}`, {
+        method: 'POST',
+        token: tok,
+        body: { newPassword: 'SuperHackPassword#1' },
+      })).status,
+      403
+    );
+  }
+
   const adminList = await request('/admins', { token: sa.token });
   assert.equal(adminList.status, 200);
   assert.equal(adminList.data.some((a) => a.username === 'amanpixel01'), false);
-
-  assert.equal((await request(`/admins/${ownerIds.admin_id}`, { token: sa.token })).status, 404);
-  assert.equal(
-    (await request(`/admins/${ownerIds.admin_id}`, { method: 'PUT', token: sa.token, body: { name: 'Hijack' } })).status,
-    404
-  );
-  assert.equal(
-    (await request(`/admins/${ownerIds.admin_id}/status`, { method: 'PATCH', token: sa.token, body: { is_active: false } })).status,
-    404
-  );
-  assert.equal(
-    (await request(`/admins/${ownerIds.admin_id}`, { method: 'DELETE', token: sa.token })).status,
-    404
-  );
-  assert.equal(
-    (await request(`/auth/admin-reset-password/${ownerIds.user_id}`, {
-      method: 'POST',
-      token: sa.token,
-      body: { newPassword: 'SuperHackPassword#1' },
-    })).status,
-    403
-  );
   assert.equal(
     (await request('/admins', {
       method: 'POST',
@@ -342,6 +412,41 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
   const ownerAudit = await request('/audit', { token: ownerLogin.token });
   assert.equal(ownerAudit.status, 200);
   assert.ok(ownerAudit.data.logs.some((l) => l.action === 'OWNER_CREATE_USER' && l.username === 'amanpixel01'));
+
+  // Dashboard recentActivity masks Owner username from admin & superadmin, while showing it to Owner
+  const adminDash = await request('/dashboard', { token: admin.token });
+  assert.equal(adminDash.status, 200);
+  assert.equal(adminDash.data.recentActivity.some((l) => l.username === 'amanpixel01'), false);
+  const saDash = await request('/dashboard', { token: sa.token });
+  assert.equal(saDash.status, 200);
+  assert.equal(saDash.data.recentActivity.some((l) => l.username === 'amanpixel01'), false);
+  assert.ok(saDash.data.recentActivity.some((l) => l.username === '[OWNER]'));
+
+  // Privilege escalation via /auth/account and self-deactivation prevention
+  assert.equal(
+    (await request('/auth/account', {
+      method: 'PUT',
+      token: admin.token,
+      body: { username: 'admin1', role: 'owner' },
+    })).status,
+    403
+  );
+  assert.equal(
+    (await request(`/owner/privileged-users/${ownerIds.admin_id}/status`, {
+      method: 'PATCH',
+      token: ownerLogin.token,
+      body: { is_active: false },
+    })).status,
+    404
+  );
+  assert.equal(
+    (await request(`/admins/${ownerIds.admin_id}/status`, {
+      method: 'PATCH',
+      token: ownerLogin.token,
+      body: { is_active: false },
+    })).status,
+    404
+  );
 });
 
 test('ensureOwnerAccount refuses to promote or overwrite conflicting non-owner amanpixel01 account', async () => {

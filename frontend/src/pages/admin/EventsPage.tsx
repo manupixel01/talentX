@@ -13,6 +13,8 @@ import toast from 'react-hot-toast';
 import { exportToExcel } from '../../lib/exportUtils';
 import { downloadEventRostersPDF } from '../../lib/eventExport';
 import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useProgressiveList } from '../../hooks/useProgressiveList';
 
 interface EventForm {
@@ -38,6 +40,7 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
   } : defaultForm);
 
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: async () => (await api.get('/categories')).data as Category[] });
+  useDialogA11y(true, onClose);
 
   const f = (key: keyof EventForm) => ({ value: form[key] as string, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value }) });
 
@@ -55,13 +58,13 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Event' : 'Create Event'}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">{existing ? 'Edit Event' : 'Create Event'}</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={existing ? 'Edit Event' : 'Create Event'} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold">{existing ? 'Edit Event' : 'Create Event'}</h2>
+          <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label className="form-label">Event Name *</label><input className="form-input" {...f('name')} placeholder="e.g. 100m Sprint Boys" /></div>
           <div><label className="form-label">Category *</label>
             <select className="form-input" {...f('category_id')}>
@@ -315,14 +318,13 @@ export function EventsPage() {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-2xl font-bold">Events</h2>
-        <div className="flex gap-2">
-          <div className="dropdown relative group">
-            <button type="button" className="btn-secondary flex items-center gap-2"><Download size={16} /> Export Filtered</button>
-            <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50">
-              <button type="button" onClick={() => exportToExcel(filtered, exportColumns, 'Filtered_Events')} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><FileSpreadsheet size={16}/> Export Excel</button>
-              <button type="button" disabled={isExportingPdf} onClick={() => handleExportPdf(filtered, 'Filtered_Events', 'Event Participant Roster Report')} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm disabled:opacity-50"><PdfIcon size={16}/> {isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}</button>
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <ExportMenu
+            onExportExcel={() => exportToExcel(filtered, exportColumns, 'Filtered_Events')}
+            onExportPDF={() => handleExportPdf(filtered, 'Filtered_Events', 'Event Participant Roster Report')}
+            pdfDisabled={isExportingPdf}
+            pdfLabel={isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}
+          />
           <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2"><Plus size={16} /> Create Event</button>
         </div>
       </div>

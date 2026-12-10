@@ -136,6 +136,16 @@ const mockPrisma = {
       if (where.username !== undefined) return state.users.find((u) => u.username === where.username) || null;
       return null;
     },
+    findFirst: async ({ where }) => {
+      if (where?.username?.equals) {
+        const needle = where.username.mode === 'insensitive' ? where.username.equals.toLowerCase() : where.username.equals;
+        return (
+          state.users.find((u) => (where.username.mode === 'insensitive' ? u.username.toLowerCase() : u.username) === needle) || null
+        );
+      }
+      if (where?.username !== undefined) return state.users.find((u) => u.username === where.username) || null;
+      return null;
+    },
     findMany: async ({ where }) => {
       if (where?.role === 'superadmin') return state.users.filter((u) => u.role === 'superadmin');
       return state.users;

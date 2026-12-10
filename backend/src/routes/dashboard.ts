@@ -56,7 +56,11 @@ router.get('/', authenticateToken, async (req: any, res) => {
           WHERE status != 'cancelled'
         `),
         pool.query(`
-          SELECT a.*, u.username
+          SELECT a.*, ${
+            req.user.role === 'owner'
+              ? 'u.username'
+              : `CASE WHEN u.role = 'owner' THEN '[OWNER]' ELSE u.username END AS username`
+          }
           FROM audit_logs a
           LEFT JOIN users u ON a.user_id = u.id
           ORDER BY a.created_at DESC

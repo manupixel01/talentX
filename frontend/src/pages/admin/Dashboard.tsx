@@ -3,9 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { AdminAnalyticsSection } from '../../components/admin/AdminAnalyticsSection';
 import api from '../../lib/api';
+import { useAuthStore } from '../../store/authStore';
 import { DashboardData } from '../../types';
 
 export function AdminDashboard() {
+  const { user } = useAuthStore();
+  const dashboardTitle =
+    user?.role === 'owner'
+      ? 'Owner Dashboard'
+      : user?.role === 'superadmin'
+        ? 'Super Admin Dashboard'
+        : 'Admin Dashboard';
   const { data, isLoading, error } = useQuery({
     queryKey: ['adminDashboard'],
     queryFn: async () => {
@@ -20,7 +28,7 @@ export function AdminDashboard() {
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h2 className="text-2xl font-bold text-gray-900">Admin Dashboard</h2>
+        <h2 className="text-2xl font-bold text-gray-900">{dashboardTitle}</h2>
       </div>
 
       <AdminAnalyticsSection />

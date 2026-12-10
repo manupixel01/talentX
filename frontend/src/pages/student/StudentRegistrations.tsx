@@ -153,9 +153,9 @@ export function StudentRegistrations() {
           </div>
           {myGroups.map((group: GroupRegistration) => (
             <div key={group.id} className="card border-l-4 border-emerald-500 bg-emerald-50/20">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h4 className="font-bold text-gray-900 text-lg">
+              <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+                <div className="min-w-0">
+                  <h4 className="font-bold text-gray-900 text-lg break-words">
                     {group.team_name ? `${group.team_name} (${group.event_name})` : group.event_name}
                   </h4>
                   <div className="flex gap-2 text-xs font-medium mt-1 text-gray-600">

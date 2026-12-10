@@ -59,18 +59,19 @@ export function CertificatePreview({ isOpen, onClose, cert, institutionName = 'S
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Certificate Preview" size="xl">
       <div className="flex flex-col gap-4">
-        <div className="flex gap-2 justify-end">
+        <div className="flex flex-wrap gap-2 justify-end">
           <button onClick={handlePrint} className="btn-secondary"><Printer size={16} /> Print</button>
           <button onClick={handleDownload} className="btn-primary"><Download size={16} /> Download PDF</button>
         </div>
 
-        <div ref={certRef} style={{
-          width: '100%', minHeight: 480,
-          background: certificateAssets?.template ? `url(${certificateAssets.template}) center / 100% 100% no-repeat` : 'linear-gradient(135deg, #fefce8 0%, #fff 50%, #eff6ff 100%)',
-          border: `8px solid ${color}`, borderRadius: 16,
-          padding: '40px 60px', textAlign: 'center',
-          fontFamily: 'Georgia, serif', position: 'relative'
-        }}>
+        <div className="table-container p-1 bg-gray-50">
+          <div ref={certRef} style={{
+            width: '100%', minWidth: 560, minHeight: 480,
+            background: certificateAssets?.template ? `url(${certificateAssets.template}) center / 100% 100% no-repeat` : 'linear-gradient(135deg, #fefce8 0%, #fff 50%, #eff6ff 100%)',
+            border: `8px solid ${color}`, borderRadius: 16,
+            padding: '40px 60px', textAlign: 'center',
+            fontFamily: 'Georgia, serif', position: 'relative'
+          }}>
           {['top-4 left-4', 'top-4 right-4', 'bottom-4 left-4', 'bottom-4 right-4'].map(pos => (
             <div key={pos} style={{
               position: 'absolute', top: pos.includes('top') ? 16 : undefined,
@@ -122,6 +123,7 @@ export function CertificatePreview({ isOpen, onClose, cert, institutionName = 'S
               {cert.status === 'revoked' && <p style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold', marginTop: 4 }}>REVOKED</p>}
             </div>
           </div>
+        </div>
         </div>
       </div>
     </Modal>

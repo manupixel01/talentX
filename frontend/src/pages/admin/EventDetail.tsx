@@ -10,9 +10,11 @@ import { formatDateTime } from '../../lib/utils';
 import { downloadEventRostersPDF } from '../../lib/eventExport';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 // Reusable edit modal (same form as EventsPage EventModal)
 function EditEventModal({ event, onClose }: { event: Event; onClose: () => void }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     name: event.name, category_id: String(event.category_id), date: event.date || '',
@@ -38,13 +40,13 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
   const f = (key: string) => ({ value: (form as any)[key], onChange: (e: any) => setForm({ ...form, [key]: e.target.value }) });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Edit Event">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">Edit Event</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Edit Event" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold">Edit Event</h2>
+          <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label className="form-label">Event Name *</label><input className="form-input" {...f('name')} /></div>
           <div><label className="form-label">Category *</label>
             <select className="form-input" {...f('category_id')}>
@@ -67,7 +69,7 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
           <div><label className="form-label">3rd Place Pts</label><input type="number" min={0} className="form-input" {...f('third_place_points')} /></div>
           <div><label className="form-label">Participation Pts</label><input type="number" min={0} className="form-input" {...f('participation_points')} /></div>
         </div>
-        <div className="flex gap-3 p-6 border-t">
+        <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button onClick={() => mut.mutate()} disabled={!form.name || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Saving...' : 'Save Changes'}</button>
         </div>
@@ -151,10 +153,10 @@ export function EventDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <button onClick={() => navigate('..', { relative: 'path' })} className="p-2 bg-white rounded-lg border shadow-sm hover:bg-gray-50"><ArrowLeft size={20} /></button>
-        <div className="flex-1 flex items-center gap-3 flex-wrap">
-          <h2 className="text-2xl font-bold">{event.name}</h2>
+      <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <button onClick={() => navigate('..', { relative: 'path' })} aria-label="Back to events" className="p-2 bg-white rounded-lg border shadow-sm hover:bg-gray-50 shrink-0"><ArrowLeft size={20} /></button>
+        <div className="flex-1 min-w-0 flex items-center gap-2 sm:gap-3 flex-wrap">
+          <h2 className="text-xl sm:text-2xl font-bold break-words">{event.name}</h2>
           {isGroup && (
             <span className="inline-flex items-center gap-1 text-sm bg-violet-100 text-violet-700 font-semibold px-2.5 py-1 rounded-full">
               <Users size={14} /> Group of {event.group_size}
@@ -162,7 +164,7 @@ export function EventDetail() {
           )}
           <StatusBadge status={event.status} />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button type="button" onClick={handleExportPDF} disabled={isExportingPdf} className="btn-secondary flex items-center gap-2 disabled:opacity-50"><FileText size={16} /> {isExportingPdf ? 'Exporting...' : 'Export PDF'}</button>
           <button onClick={() => setShowEdit(true)} className="btn-secondary flex items-center gap-2"><Edit2 size={16} /> Edit</button>
         </div>
@@ -173,9 +175,9 @@ export function EventDetail() {
           <h4 className="font-bold text-amber-800 mb-3">⚠️ Pending Withdrawal Requests ({pendingWithdrawals.length})</h4>
           <div className="space-y-2">
             {pendingWithdrawals.map(p => (
-              <div key={p.id} className="flex items-center justify-between">
-                <span className="font-medium">{p.student_name} <span className="text-gray-500 text-sm">(Chest {p.chest_number})</span></span>
-                <div className="flex gap-2">
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium min-w-0 break-words">{p.student_name} <span className="text-gray-500 text-sm">(Chest {p.chest_number})</span></span>
+                <div className="flex gap-2 shrink-0">
                   <button onClick={() => approveWithdrawMut.mutate(p.student_id)} className="btn-sm btn-primary">Approve</button>
                   <button onClick={() => rejectWithdrawMut.mutate(p.student_id)} className="btn-sm btn-secondary">Reject</button>
                 </div>
@@ -216,13 +218,13 @@ export function EventDetail() {
           <div className="card">
             <h3 className="font-bold mb-4">Event Details</h3>
             <div className="space-y-3 text-sm">
-              <div className="flex justify-between"><span className="text-gray-500">Category</span><span className="font-medium">{event.category_name}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Type</span><span className="font-medium">{isGroup ? `Group (${event.group_size} members)` : 'Individual'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Date & Time</span><span className="font-medium">{event.date ? formatDateTime(event.date + 'T' + (event.time || '00:00')) : 'Date TBA'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Venue</span><span className="font-medium">{event.venue || 'TBA'}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Capacity</span><span className="font-medium">{event.participant_count || 0} / {event.max_participants}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Points (1st/2nd/3rd)</span><span className="font-medium text-amber-600">{event.first_place_points} / {event.second_place_points} / {event.third_place_points}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Participation</span><span className="font-medium">+{event.participation_points} pts</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Category</span><span className="font-medium text-right break-words">{event.category_name}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Type</span><span className="font-medium text-right break-words">{isGroup ? `Group (${event.group_size} members)` : 'Individual'}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Date & Time</span><span className="font-medium text-right break-words">{event.date ? formatDateTime(event.date + 'T' + (event.time || '00:00')) : 'Date TBA'}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Venue</span><span className="font-medium text-right break-words">{event.venue || 'TBA'}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Capacity</span><span className="font-medium text-right">{event.participant_count || 0} / {event.max_participants}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Points (1st/2nd/3rd)</span><span className="font-medium text-amber-600 text-right">{event.first_place_points} / {event.second_place_points} / {event.third_place_points}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Participation</span><span className="font-medium text-right">+{event.participation_points} pts</span></div>
             </div>
           </div>
 

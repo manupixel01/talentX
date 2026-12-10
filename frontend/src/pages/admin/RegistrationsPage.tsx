@@ -7,10 +7,11 @@ import { Registration, Event } from '../../types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
+import { ExportMenu } from '../../components/ui/ExportMenu';
 import { Pagination } from '../../components/ui/Pagination';
 import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 import { fetchAllRegistrations } from '../../lib/eventExport';
-import { Download, FileSpreadsheet, FileText as PdfIcon, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import { DEPARTMENTS, SEMESTERS } from '../../lib/constants';
 
 type PendingAction =
@@ -112,13 +113,10 @@ export function RegistrationsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-2xl font-bold">Registrations</h2>
         <div className="flex gap-2">
-          <div className="dropdown relative group">
-            <button type="button" className="btn-secondary flex items-center gap-2"><Download size={16} /> Export Filtered</button>
-            <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50">
-              <button type="button" onClick={async () => { try { exportToExcel(await fetchAllFiltered(), exportColumns, 'Filtered_Registrations'); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export Excel'); } }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><FileSpreadsheet size={16}/> Export Excel</button>
-              <button type="button" onClick={async () => { try { exportToPDF(await fetchAllFiltered(), exportColumns, 'Filtered_Registrations', 'Registrations Report', getFilterSubtitle()); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export PDF'); } }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><PdfIcon size={16}/> Export PDF</button>
-            </div>
-          </div>
+          <ExportMenu
+            onExportExcel={async () => { try { await exportToExcel(await fetchAllFiltered(), exportColumns, 'Filtered_Registrations'); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export Excel'); } }}
+            onExportPDF={async () => { try { await exportToPDF(await fetchAllFiltered(), exportColumns, 'Filtered_Registrations', 'Registrations Report', getFilterSubtitle()); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export PDF'); } }}
+          />
         </div>
       </div>
 

@@ -89,6 +89,18 @@ function spaSeoAndNotFoundPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), spaSeoAndNotFoundPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-query': ['@tanstack/react-query', 'axios', 'zustand'],
+          'vendor-charts': ['recharts'],
+          'vendor-icons': ['lucide-react'],
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

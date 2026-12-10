@@ -108,6 +108,9 @@ function LoginForm({
           className="form-input text-gray-900"
           placeholder={identifierPlaceholder || `Enter your ${identifierLabel}`}
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           required
         />
       </div>
@@ -367,7 +370,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 overflow-x-clip">
 
       {/* ══════════════════════════════════════
           HERO / STUDENT SECTION  (full screen)
@@ -454,7 +457,7 @@ export default function Login() {
               </button>
             </div>
 
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
               {activeTab === 'login' ? (
                 <>
                   <div className="mb-6">

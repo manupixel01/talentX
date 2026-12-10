@@ -12,11 +12,13 @@ import { Modal } from '../../components/ui/Modal';
 import { getMedalEmoji } from '../../lib/utils';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 const ACTIVE_STATUSES = ['registered', 'confirmed', 'pending_group', 'withdrawal_pending'];
 const CANCELLED_STATUSES = ['withdrawn', 'cancelled'];
 
 function EditStudentModal({ student, onClose }: { student: Student; onClose: () => void }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const [form, setForm] = useState({
@@ -34,13 +36,13 @@ function EditStudentModal({ student, onClose }: { student: Student; onClose: () 
   const f = (key: string) => ({ value: (form as any)[key], onChange: (e: any) => setForm({ ...form, [key]: e.target.value }) });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Edit Student">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold">Edit Student</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Edit Student" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold">Edit Student</h2>
+          <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label className="form-label">Full Name *</label><input className="form-input" {...f('name')} /></div>
           <div><label className="form-label">PRN *</label><input className="form-input" {...f('prn')} /></div>
           <div><label className="form-label">Admission Number</label><input className="form-input" {...f('admission_number')} /></div>
@@ -72,7 +74,7 @@ function EditStudentModal({ student, onClose }: { student: Student; onClose: () 
           <div><label className="form-label">Phone</label><input className="form-input" {...f('phone')} /></div>
           <div><label className="form-label">Email</label><input type="email" className="form-input" {...f('email')} /></div>
         </div>
-        <div className="flex gap-3 p-6 border-t">
+        <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button onClick={() => mut.mutate()} disabled={!form.name || !form.prn || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Saving...' : 'Save Changes'}</button>
         </div>
@@ -174,15 +176,15 @@ export function StudentDetail() {
             {student.chest_number && <span className="badge badge-amber mt-2 text-sm px-3 py-1">Chest: {student.chest_number}</span>}
           </div>
           <div className="w-full border-t pt-4 space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-gray-500">PRN</span><span className="font-mono font-medium">{student.prn || '-'}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Department</span><span className="font-medium">{student.department_name || student.department_code} {student.division} {student.branch_code ? `(${student.branch_code})` : ''}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Semester</span><span className="font-medium">Semester {student.semester}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Gender</span><span className="font-medium capitalize">{student.gender || '-'}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">PRN</span><span className="font-mono font-medium text-right break-all">{student.prn || '-'}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Department</span><span className="font-medium text-right break-words">{student.department_name || student.department_code} {student.division} {student.branch_code ? `(${student.branch_code})` : ''}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Semester</span><span className="font-medium text-right">Semester {student.semester}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Gender</span><span className="font-medium capitalize text-right">{student.gender || '-'}</span></div>
 
-            <div className="flex justify-between"><span className="text-gray-500">Phone</span><span className="font-medium">{student.phone || '-'}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Email</span><span className="font-medium">{student.email || '-'}</span></div>
-            <div className="flex justify-between border-t pt-2"><span className="text-gray-500">Total Points</span><span className="font-bold text-indigo-600 text-lg">{(student as any).total_points || 0}</span></div>
-            {(student as any).rank && <div className="flex justify-between"><span className="text-gray-500">Rank</span><span className="font-bold">#{(student as any).rank}</span></div>}
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Phone</span><span className="font-medium text-right break-all">{student.phone || '-'}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Email</span><span className="font-medium text-right break-all">{student.email || '-'}</span></div>
+            <div className="flex justify-between gap-3 border-t pt-2"><span className="text-gray-500 shrink-0">Total Points</span><span className="font-bold text-indigo-600 text-lg">{(student as any).total_points || 0}</span></div>
+            {(student as any).rank && <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">Rank</span><span className="font-bold">#{(student as any).rank}</span></div>}
           </div>
         </div>
 
@@ -237,12 +239,12 @@ export function StudentDetail() {
             {results.length ? (
               <div className="space-y-2">
                 {results.map((r: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border">
-                    <div>
-                      <p className="font-medium">{r.event_name}</p>
+                  <div key={i} className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg border">
+                    <div className="min-w-0">
+                      <p className="font-medium break-words">{r.event_name}</p>
                       <p className="text-xs text-gray-500">Score: {r.score != null ? Number(r.score).toFixed(2) : '-'}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <p className="font-bold text-lg">{r.position} {getMedalEmoji(r.position)}</p>
                       <p className="text-xs font-bold text-indigo-600">+{r.points} pts</p>
                     </div>

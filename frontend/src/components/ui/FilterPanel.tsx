@@ -54,7 +54,7 @@ export function FilterPanel({
 
       {/* Expanded Filters Section */}
       {isExpanded && (
-        <div className="p-4 bg-white">
+        <div className="p-4 bg-white animate-fade-in">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {filters.map(f => (
               <div key={f.key} className="flex flex-col gap-1.5">

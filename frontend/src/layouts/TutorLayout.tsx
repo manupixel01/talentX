@@ -1,11 +1,11 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Users, LogOut, Award, UserRound, KeyRound, UserCheck, MoreHorizontal, X, Trophy, ClipboardList, Bell, Shield, CalendarDays, Medal } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { lazyNamed } from '../lib/lazyNamed';
-import { useScrollLock } from '../hooks/useScrollLock';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { NotificationBell } from '../components/NotificationBell';
 import { StatCard } from '../components/ui/StatCard';
 import { useQuery } from '@tanstack/react-query';
@@ -131,10 +131,12 @@ function TutorHome() {
 
 export default function TutorLayout() {
   const [moreOpen, setMoreOpen] = useState(false);
-  useScrollLock(moreOpen);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  useDialogA11y(moreOpen, closeMore);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => { setMoreOpen(false); }, [location.pathname]);
   const handleLogout = async () => {
     try { await api.post('/auth/logout'); } catch {}
     logout(); toast.success('Logged out successfully'); navigate('/tutor/login');
@@ -180,7 +182,7 @@ export default function TutorLayout() {
         <NotificationBell notificationsPath="/tutor/notifications" />
         <span className="hidden sm:block text-sm text-gray-500 truncate max-w-48">{user?.name}</span>
       </header>
-      <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6">
+      <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6">
         <Suspense fallback={<LoadingSpinner />}>
           <Routes>
           <Route index element={<TutorHome/>}/>
@@ -201,36 +203,38 @@ export default function TutorLayout() {
       </main>
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="More tutor pages">
-          <button aria-label="Close More menu" className="absolute inset-0 bg-black/40" onClick={() => setMoreOpen(false)} />
-          <section className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] overflow-y-auto overscroll-contain touch-scroll rounded-2xl bg-white shadow-xl border border-gray-200 p-4">
+          <button aria-label="Close More menu" className="absolute inset-0 bg-black/40 animate-fade-in" onClick={closeMore} />
+          <section className="absolute bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] mobile-modal-scroll rounded-2xl bg-white shadow-xl border border-gray-200 p-4 animate-sheet-up">
             <div className="flex items-center justify-between mb-3">
               <div><h2 className="font-semibold text-gray-900">More</h2><p className="text-sm text-gray-500">{user?.name} · Tutor</p></div>
-              <button onClick={() => setMoreOpen(false)} aria-label="Close menu" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"><X size={20}/></button>
+              <button onClick={closeMore} aria-label="Close menu" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"><X size={20}/></button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
               {moreMobileItems.map(item => (
-                <NavLink key={item.to} to={item.to} onClick={() => setMoreOpen(false)}
-                  className={({ isActive }) => `flex items-center gap-3 rounded-xl p-3 text-sm font-medium ${isActive ? 'bg-indigo-50 text-indigo-800' : 'bg-gray-50 text-gray-700 hover:bg-gray-100'}`}>
-                  <item.icon size={19}/><span>{item.label}</span>
+                <NavLink key={item.to} to={item.to} onClick={closeMore}
+                  className={({ isActive }) => `flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium transition-colors ${isActive ? 'bg-indigo-50 text-indigo-800' : 'bg-gray-50 text-gray-700 hover:bg-gray-100'}`}>
+                  <item.icon size={19} className="shrink-0"/><span className="min-w-0 break-words leading-tight">{item.label}</span>
                 </NavLink>
               ))}
-              <button onClick={handleLogout} className="flex items-center gap-3 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100">
-                <LogOut size={19}/><span>Log out</span>
+              <button onClick={handleLogout} className="flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors">
+                <LogOut size={19} className="shrink-0"/><span>Log out</span>
               </button>
             </div>
           </section>
         </div>
       )}
-      <nav aria-label="Tutor navigation" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-sm grid grid-cols-5 z-30 safe-area-bottom">
+      <nav aria-label="Tutor navigation" className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-t border-gray-200 shadow-sm grid grid-cols-5 z-30 safe-area-bottom">
         {primaryMobileItems.map(item => (
           <NavLink key={item.to} to={item.to} end={item.end}
-            className={({ isActive }) => `flex flex-col items-center justify-center min-h-14 py-2 text-[11px] sm:text-xs ${isActive ? 'text-indigo-700' : 'text-gray-500'}`}>
+            className={({ isActive }) => `flex flex-col items-center justify-center min-h-14 py-1.5 text-[10px] min-[375px]:text-xs transition-colors active:bg-gray-50 ${isActive ? 'text-indigo-700 font-semibold' : 'text-gray-500'}`}>
             <item.icon size={20}/>
-            <span className="mt-0.5 truncate max-w-full px-1">{item.label === 'Approve / Reject' ? 'Approvals' : item.label}</span>
+            <span className="mt-0.5 truncate max-w-full px-0.5 tracking-tight">
+              {item.label === 'Approve / Reject' ? 'Approvals' : item.label === 'Sports Teams' ? 'Teams' : item.label}
+            </span>
           </NavLink>
         ))}
         <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen}
-          className={`flex flex-col items-center justify-center min-h-14 py-2 text-[11px] sm:text-xs ${moreOpen || isMoreRoute ? 'text-indigo-700' : 'text-gray-500'}`}>
+          className={`flex flex-col items-center justify-center min-h-14 py-1.5 text-[10px] min-[375px]:text-xs transition-colors active:bg-gray-50 ${moreOpen || isMoreRoute ? 'text-indigo-700 font-semibold' : 'text-gray-500'}`}>
           <MoreHorizontal size={20}/><span className="mt-0.5">More</span>
         </button>
       </nav>

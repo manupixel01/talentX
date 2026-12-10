@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
 import { lazyNamed } from '../lib/lazyNamed';
-import { useScrollLock } from '../hooks/useScrollLock';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { NotificationBell } from '../components/NotificationBell';
 
 const JudgeDashboard = lazyNamed(() => import('../pages/judge/JudgeDashboard'), 'JudgeDashboard');
@@ -27,7 +27,9 @@ export default function JudgeLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  useScrollLock(moreOpen);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  useDialogA11y(moreOpen, closeMore);
+  useEffect(() => { setMoreOpen(false); }, [location.pathname]);
   const { data: judgeProfile, isLoading: profileLoading, isError: profileError } = useQuery({
     queryKey: ['judge-my-profile'],
     queryFn: async () => (await api.get('/judges/my/profile')).data,
@@ -87,7 +89,7 @@ export default function JudgeLayout() {
           <NotificationBell notificationsPath="/judge/notifications" />
           <span className="text-sm text-gray-500 hidden sm:block truncate max-w-40">{user?.name}</span>
         </header>
-        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6">
+        <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6">
           <Suspense fallback={<LoadingSpinner />}>
             {profileLoading ? <LoadingSpinner /> : profileError ? <div className="card text-center text-red-600">Unable to verify your judge profile. Please refresh or contact the administrator.</div> : !profileComplete ? <JudgeProfilePage onboarding /> : <Routes>
               <Route index element={<JudgeDashboard />} />
@@ -106,30 +108,33 @@ export default function JudgeLayout() {
         </main>
         {profileComplete && moreOpen && (
           <div className="md:hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Judge menu">
-            <button aria-label="Close menu" className="absolute inset-0 bg-black/40" onClick={() => setMoreOpen(false)} />
-            <section className="absolute bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] overflow-y-auto overscroll-contain touch-scroll rounded-2xl bg-white shadow-xl border border-gray-200 p-4">
+            <button aria-label="Close menu" className="absolute inset-0 bg-black/40 animate-fade-in" onClick={closeMore} />
+            <section className="absolute bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] mobile-modal-scroll rounded-2xl bg-white shadow-xl border border-gray-200 p-4 animate-sheet-up">
               <div className="flex items-center justify-between mb-3">
                 <div><h2 className="font-semibold text-gray-900">Account</h2><p className="text-sm text-gray-500">{user?.name} · Judge</p></div>
-                <button onClick={() => setMoreOpen(false)} aria-label="Close menu" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"><X size={20}/></button>
+                <button onClick={closeMore} aria-label="Close menu" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100"><X size={20}/></button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                 {navItems.slice(4).map(item => (
-                  <NavLink key={item.to} to={item.to} onClick={() => setMoreOpen(false)} className="flex items-center gap-3 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100"><item.icon size={19}/><span>{item.label}</span></NavLink>
+                  <NavLink key={item.to} to={item.to} onClick={closeMore}
+                    className={({ isActive }) => `flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium transition-colors ${isActive ? 'bg-blue-50 text-blue-800' : 'bg-gray-50 text-gray-700 hover:bg-gray-100'}`}>
+                    <item.icon size={19} className="shrink-0"/><span className="min-w-0 break-words leading-tight">{item.label}</span>
+                  </NavLink>
                 ))}
-                <button onClick={handleLogout} className="flex items-center gap-3 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100"><LogOut size={19}/><span>Log out</span></button>
+                <button onClick={handleLogout} className="flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors"><LogOut size={19} className="shrink-0"/><span>Log out</span></button>
               </div>
             </section>
           </div>
         )}
-        {profileComplete && <nav aria-label="Judge navigation" className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-sm grid grid-cols-5 z-30 safe-area-bottom">
+        {profileComplete && <nav aria-label="Judge navigation" className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-t border-gray-200 shadow-sm grid grid-cols-5 z-30 safe-area-bottom">
           {navItems.slice(0, 4).map(item => (
             <NavLink key={item.to} to={item.to} end={item.end}
-              className={({ isActive }) => `flex flex-col items-center justify-center min-h-14 py-2 text-[11px] sm:text-xs ${isActive ? 'text-blue-700' : 'text-gray-500'}`}>
-              <item.icon size={20}/><span className="mt-0.5 truncate max-w-full px-1">{item.label}</span>
+              className={({ isActive }) => `flex flex-col items-center justify-center min-h-14 py-1.5 text-[10px] min-[375px]:text-xs transition-colors active:bg-gray-50 ${isActive ? 'text-blue-700 font-semibold' : 'text-gray-500'}`}>
+              <item.icon size={20}/><span className="mt-0.5 truncate max-w-full px-0.5">{item.label}</span>
             </NavLink>
           ))}
           <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen}
-            className={`flex flex-col items-center justify-center min-h-14 py-2 text-[11px] sm:text-xs ${moreOpen || navItems.slice(4).some(i => location.pathname.startsWith(i.to)) ? 'text-blue-700' : 'text-gray-500'}`}>
+            className={`flex flex-col items-center justify-center min-h-14 py-1.5 text-[10px] min-[375px]:text-xs transition-colors active:bg-gray-50 ${moreOpen || navItems.slice(4).some(i => location.pathname.startsWith(i.to)) ? 'text-blue-700 font-semibold' : 'text-gray-500'}`}>
             <MoreHorizontal size={20}/><span className="mt-0.5">More</span>
           </button>
         </nav>}

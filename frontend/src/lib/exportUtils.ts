@@ -1,4 +1,3 @@
-import ExcelJS from 'exceljs';
 import fileSaver from 'file-saver';
 import { jsPDF } from 'jspdf';
 import type { Event, Registration } from '../types';
@@ -20,6 +19,7 @@ export const exportToCSV = (data: any[], columns: { header: string; key: string 
 };
 
 export const exportToExcel = async (data: any[], columns: { header: string; key: string }[], filename: string) => {
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Data');
   sheet.columns = columns.map((c) => ({ header: c.header, key: c.key, width: 24 }));

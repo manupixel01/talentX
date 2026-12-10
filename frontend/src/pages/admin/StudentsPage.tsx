@@ -13,8 +13,9 @@ import { DEPARTMENTS, SEMESTERS } from '../../lib/constants';
 import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 import { fetchAllPaginated } from '../../lib/eventExport';
 import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useAuthStore } from '../../store/authStore';
-import ExcelJS from 'exceljs';
 
 function AddStudentModal({
   onClose,
@@ -23,6 +24,7 @@ function AddStudentModal({
   onClose: () => void;
   departmentCode?: string;
 }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: '', prn: '', admission_number: '', class_course: departmentCode || '', division: '', semester: '1', gender: '', phone: '', email: '' });
 
@@ -37,13 +39,13 @@ function AddStudentModal({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Add Student">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold flex items-center gap-2"><UserPlus size={20} /> Add Student</h2>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Add Student" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2"><UserPlus size={20} /> Add Student</h2>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label htmlFor="add-student-name" className="form-label">Full Name *</label><input id="add-student-name" className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="JOHN DOE" /></div>
           <div><label htmlFor="add-student-prn" className="form-label">PRN *</label><input id="add-student-prn" className="form-input" value={form.prn} onChange={e => setForm({ ...form, prn: e.target.value })} /></div>
           <div><label htmlFor="add-student-adm" className="form-label">Admission Number</label><input id="add-student-adm" className="form-input" value={form.admission_number} onChange={e => setForm({ ...form, admission_number: e.target.value })} /></div>
@@ -73,7 +75,7 @@ function AddStudentModal({
           <div><label htmlFor="add-student-phone" className="form-label">Phone</label><input id="add-student-phone" className="form-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></div>
           <div><label htmlFor="add-student-email" className="form-label">Email</label><input id="add-student-email" type="email" className="form-input" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
         </div>
-        <div className="flex gap-3 p-6 border-t">
+        <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button type="button" onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button type="button" onClick={() => mut.mutate()} disabled={!form.name || !form.prn || !form.class_course || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Creating...' : 'Create Student'}</button>
         </div>
@@ -130,7 +132,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
           parsed.push(obj);
         }
       } else {
-        const buf = await file.arrayBuffer();
+        const [{ default: ExcelJS }, buf] = await Promise.all([import('exceljs'), file.arrayBuffer()]);
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(buf);
         const ws = wb.getWorksheet(1);
@@ -529,13 +531,11 @@ export function StudentsPage() {
           <button type="button" onClick={() => setShowImport(true)} className="btn-secondary flex items-center gap-2">
             <Upload size={16} /> Bulk Import
           </button>
-          <div className="dropdown relative group">
-            <button type="button" className="btn-secondary flex items-center gap-2"><Download size={16} /> Export</button>
-            <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50">
-              <button type="button" onClick={async () => { try { exportToExcel(await fetchAllFiltered(), exportColumns, 'Filtered_Students'); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export Excel'); } }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><FileSpreadsheet size={16} /> Export Excel</button>
-              <button type="button" onClick={async () => { try { exportToPDF(await fetchAllFiltered(), exportColumns, 'Filtered_Students', 'Students Report', getFilterSubtitle()); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export PDF'); } }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-sm"><PdfIcon size={16} /> Export PDF</button>
-            </div>
-          </div>
+          <ExportMenu
+            label="Export"
+            onExportExcel={async () => { try { await exportToExcel(await fetchAllFiltered(), exportColumns, 'Filtered_Students'); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export Excel'); } }}
+            onExportPDF={async () => { try { await exportToPDF(await fetchAllFiltered(), exportColumns, 'Filtered_Students', 'Students Report', getFilterSubtitle()); } catch (err: any) { toast.error(err?.response?.data?.error || 'Failed to export PDF'); } }}
+          />
           <button onClick={() => setShowAdd(true)} className="btn-primary flex items-center gap-2"><UserPlus size={16} /> Add Student</button>
         </div>
       </div>

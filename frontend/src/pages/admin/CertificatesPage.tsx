@@ -12,8 +12,10 @@ import { X, Award, Search, Upload, Image as ImageIcon, PenLine, ShieldCheck, Shi
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { formatDateTime } from '../../lib/utils';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 function IssueCertModal({ onClose }: { onClose: () => void }) {
+  useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const user = useAuthStore(state => state.user);
   const [form, setForm] = useState({ studentId: '', eventId: '', certType: 'participation' });
@@ -32,13 +34,13 @@ function IssueCertModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Issue Certificate">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold flex items-center gap-2"><Award size={20} /> Issue Certificate</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Issue Certificate" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh] animate-modal-in overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
+          <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2"><Award size={20} /> Issue Certificate</h2>
+          <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
           <div><label className="form-label">Student *</label>
             <select className="form-input" value={form.studentId} onChange={e => setForm({ ...form, studentId: e.target.value })}>
               <option value="">-- Select Student --</option>
@@ -61,7 +63,7 @@ function IssueCertModal({ onClose }: { onClose: () => void }) {
             </select>
           </div>
         </div>
-        <div className="flex gap-3 p-6 border-t">
+        <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button onClick={() => mut.mutate()} disabled={!form.studentId || !form.eventId || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Issuing...' : 'Issue'}</button>
         </div>

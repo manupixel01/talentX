@@ -16,6 +16,7 @@ export function NotificationBell({ notificationsPath }: { notificationsPath: str
     queryKey: ['notifications-bell'],
     queryFn: async () => (await api.get('/notifications', { params: { page: 1, limit: 8 } })).data,
     refetchInterval: 25000,
+    staleTime: 20_000,
   });
 
   const markReadMut = useMutation({
@@ -38,8 +39,15 @@ export function NotificationBell({ notificationsPath }: { notificationsPath: str
     const onDocClick = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const unreadCount: number = data?.unreadCount ?? 0;
@@ -62,7 +70,7 @@ export function NotificationBell({ notificationsPath }: { notificationsPath: str
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 bg-white rounded-xl shadow-xl border border-gray-200 z-50 overflow-hidden animate-dropdown-in">
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50">
             <div>
               <p className="font-semibold text-sm text-gray-900">Notifications</p>
