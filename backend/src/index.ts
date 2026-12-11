@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
+import { inject } from '@vercel/analytics';
 import { initDB, closeDB } from './db/database';
 
 import authRoutes from './routes/auth';
@@ -29,6 +30,7 @@ import calendarRoutes from './routes/calendar';
 import relayRoutes from './routes/relay';
 
 const app = express();
+inject();
 const PORT = Number(process.env.PORT || 3001);
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
