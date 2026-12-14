@@ -6,6 +6,7 @@ import { authenticateToken, requireAdmin, requireStudent } from '../middleware/a
 import { participants } from '../lib/competition';
 import { logAction } from '../middleware/audit';
 import { createNotification, getStudentUserId } from '../lib/notifications';
+import { isManagedStudentPhoto } from '../lib/studentPhoto';
 
 const router = express.Router();
 
@@ -20,9 +21,13 @@ function generateVerificationCode(year: number): string {
 }
 
 function serializeCertificate(c: any) {
+  const { student_photo_path, student_photo_version, ...safeCertificate } = c;
   return {
-    ...c,
+    ...safeCertificate,
     is_printed: c.is_printed ? 1 : 0,
+    student_photo_url: isManagedStudentPhoto(student_photo_path)
+      ? `/students/${c.student_id}/photo?v=${encodeURIComponent(String(student_photo_version || ''))}`
+      : null,
   };
 }
 
@@ -163,7 +168,7 @@ router.get('/', authenticateToken, requireAdmin, async (req: any, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -414,7 +419,7 @@ router.get('/me', authenticateToken, requireStudent, async (req: any, res) => {
     if (!student) return res.status(404).json({ error: 'Student not found' });
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -448,7 +453,7 @@ router.get('/student/:studentId', authenticateToken, async (req: any, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -469,7 +474,7 @@ router.get('/:certId', authenticateToken, async (req: any, res) => {
     }
     const { rows } = await pool.query(
       `SELECT c.cert_id, c.verification_code, c.status, c.revoked_at, c.revoke_reason, c.student_id,
-              s.name AS student_name, s.prn, s.chest_number, s.department_code,
+              s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, s.department_code,
               e.name AS event_name, cat.name AS category_name, c.cert_type, c.issued_at
        FROM certificates c
        JOIN students s ON c.student_id = s.id
@@ -490,7 +495,10 @@ router.get('/:certId', authenticateToken, async (req: any, res) => {
       }
     }
 
-    const { student_id: _sid, department_code: _dept, ...cert } = row;
+    const { student_id: _sid, department_code: _dept, student_photo_path, student_photo_version, ...cert } = row;
+    cert.student_photo_url = isManagedStudentPhoto(student_photo_path)
+      ? `/students/${row.student_id}/photo?v=${encodeURIComponent(String(student_photo_version || ''))}`
+      : null;
     const settings = await prisma.systemSetting.findUnique({ where: { key: 'institution_name' }, select: { value: true } });
     cert.institution_name = settings ? settings.value : 'Institution';
     res.json(cert);

@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle } from 'lucide-react';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import toast from 'react-hot-toast';
+import { formatChestNumber } from '../../lib/utils';
 
 export function JudgeEventDetail() {
   const { id } = useParams();
@@ -91,7 +92,7 @@ export function JudgeEventDetail() {
           <div key={p.student_id} className="card space-y-3">
             <div className="flex items-center justify-between">
               <p className="font-bold text-gray-900">{p.student_name}</p>
-              <span className="badge badge-indigo font-mono">{p.chest_number || '-'}</span>
+              <span className="badge badge-indigo font-mono">{formatChestNumber(p.chest_number) || '-'}</span>
             </div>
             <div>
               <label htmlFor={`score-mobile-${p.student_id}`} className="form-label">Score (0 - 100)</label>
@@ -131,7 +132,7 @@ export function JudgeEventDetail() {
             <tbody>
               {participants?.map((p: any) => (
                 <tr key={p.student_id}>
-                  <td className="font-mono">{p.chest_number}</td>
+                  <td className="font-mono">{formatChestNumber(p.chest_number) || '-'}</td>
                   <td className="font-medium">{p.student_name}</td>
                   <td>
                     <input type="number" min="0" max="100" step="0.1" disabled={isSubmitted}

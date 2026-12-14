@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Registration, GroupInvitation, GroupRegistration, GroupMember } from '../../types';
 import toast from 'react-hot-toast';
 import { Users, CheckCircle, XCircle, Clock, Ban, AlertTriangle } from 'lucide-react';
+import { formatChestNumber } from '../../lib/utils';
 
 const ACTIVE_STATUSES = ['registered', 'confirmed', 'pending_group', 'withdrawal_pending'];
 const CANCELLED_STATUSES = ['withdrawn', 'cancelled'];
@@ -110,7 +111,7 @@ export function StudentRegistrations() {
                   </div>
                   <p className="text-sm text-gray-600 mb-3">
                     Invited by <strong>{inv.leader_name}</strong>
-                    {inv.leader_chest && <span className="text-gray-400"> · Chest {inv.leader_chest}</span>}
+                    {inv.leader_chest && <span className="text-gray-400"> · Chest {formatChestNumber(inv.leader_chest)}</span>}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {inv.members.map((m, idx) => (

@@ -5,7 +5,7 @@ import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { StatCard } from '../../components/ui/StatCard';
 import { Calendar, Award, FileText, Users, Trophy, Clock, CheckCircle, XCircle, Sparkles } from 'lucide-react';
-import { getMedalEmoji, formatDateTime } from '../../lib/utils';
+import { formatChestNumber, getMedalEmoji, formatDateTime } from '../../lib/utils';
 import { Result } from '../../types';
 import toast from 'react-hot-toast';
 
@@ -68,7 +68,7 @@ export function StudentDashboard() {
         </div>
         <div className="text-center bg-white/20 px-6 py-3 sm:py-4 rounded-xl self-start sm:self-auto">
           <p className="text-emerald-100 text-xs sm:text-sm font-medium">Chest Number</p>
-          <p className="text-2xl sm:text-4xl font-bold font-mono">{data?.profile?.chest_number || '-'}</p>
+          <p className="text-2xl sm:text-4xl font-bold font-mono">{formatChestNumber(data?.profile?.chest_number) || '-'}</p>
         </div>
       </div>
 

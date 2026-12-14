@@ -4,6 +4,8 @@ import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Student } from '../../types';
 import toast from 'react-hot-toast';
+import { StudentPhotoEditor } from '../../components/StudentPhotoEditor';
+import { formatChestNumber } from '../../lib/utils';
 
 export function StudentProfile() {
   const queryClient = useQueryClient();
@@ -48,14 +50,17 @@ export function StudentProfile() {
     <div className="max-w-3xl mx-auto space-y-6">
       <h2 className="text-2xl font-bold">My Profile</h2>
       
-      <div className="card text-center py-8">
-        <div className="w-24 h-24 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-4xl font-bold mx-auto mb-4">
-          {student.name.charAt(0)}
-        </div>
+      <div className="card flex flex-col items-center py-6 sm:py-8">
+        <StudentPhotoEditor
+          studentName={student.name}
+          photoUrl={student.photo_url}
+          uploadPath="/students/me/photo"
+          invalidateQueryKey={['my-profile']}
+        />
         <h3 className="text-2xl font-bold">{student.name}</h3>
         <p className="text-gray-500 mb-4">{student.student_id}</p>
         <span className="inline-block px-4 py-1.5 bg-gray-900 text-white rounded-full font-mono font-bold text-lg tracking-widest shadow-sm">
-          CHEST: {student.chest_number || 'TBA'}
+          CHEST: {formatChestNumber(student.chest_number) || 'TBA'}
         </span>
       </div>
 

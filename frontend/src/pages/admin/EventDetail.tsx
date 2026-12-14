@@ -6,7 +6,7 @@ import api from '../../lib/api';
 import { Event, Registration, Result, Category } from '../../types';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { formatDateTime } from '../../lib/utils';
+import { formatChestNumber, formatDateTime } from '../../lib/utils';
 import { downloadEventRostersPDF } from '../../lib/eventExport';
 import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
@@ -176,7 +176,7 @@ export function EventDetail() {
           <div className="space-y-2">
             {pendingWithdrawals.map(p => (
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium min-w-0 break-words">{p.student_name} <span className="text-gray-500 text-sm">(Chest {p.chest_number})</span></span>
+                <span className="font-medium min-w-0 break-words">{p.student_name} <span className="text-gray-500 text-sm">(Chest {formatChestNumber(p.chest_number) || '-'})</span></span>
                 <div className="flex gap-2 shrink-0">
                   <button onClick={() => approveWithdrawMut.mutate(p.student_id)} className="btn-sm btn-primary">Approve</button>
                   <button onClick={() => rejectWithdrawMut.mutate(p.student_id)} className="btn-sm btn-secondary">Reject</button>
@@ -197,7 +197,7 @@ export function EventDetail() {
                 <tbody>
                   {activeParticipants.map(p => (
                     <tr key={p.id}>
-                      <td className="font-mono font-bold">{p.chest_number}</td>
+                      <td className="font-mono font-bold">{formatChestNumber(p.chest_number) || '-'}</td>
                       <td className="font-medium">{p.student_name}</td>
                       <td><StatusBadge status={p.status} /></td>
                       <td>

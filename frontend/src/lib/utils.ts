@@ -1,3 +1,10 @@
+/** Display/export normalization only; never write the formatted value back to the database. */
+export function formatChestNumber(value: string | number | null | undefined): string {
+  if (value == null || value === '') return '';
+  const chest = String(value);
+  return /^00\d+$/.test(chest) ? chest.slice(2) : chest;
+}
+
 export function formatDate(dateStr?: string): string {
   if (!dateStr) return '-';
   return new Date(dateStr).toLocaleDateString('en-US', { year:'numeric',month:'short',day:'numeric' });
@@ -31,7 +38,7 @@ export function exportToCSV(data: Record<string, any>[], filename: string) {
     const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
     return `"${safe.replace(/"/g, '""')}"`;
   };
-  const csv = [keys.map(sanitize).join(','), ...data.map(row => keys.map(k => sanitize(row[k])).join(','))].join('\r\n');
+  const csv = [keys.map(sanitize).join(','), ...data.map(row => keys.map(k => sanitize(/chest/i.test(k) ? formatChestNumber(row[k]) : row[k])).join(','))].join('\r\n');
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

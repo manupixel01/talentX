@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Event, Result } from '../../types';
-import { getMedalEmoji } from '../../lib/utils';
+import { formatChestNumber, getMedalEmoji } from '../../lib/utils';
 
 export function JudgeResultsPage() {
   const [selectedEvent, setSelectedEvent] = useState('');
@@ -49,7 +49,7 @@ export function JudgeResultsPage() {
                   {results?.map((r: Result) => (
                     <tr key={r.id}>
                       <td className="font-bold text-lg">{r.position} {getMedalEmoji(r.position)}</td>
-                      <td>{r.chest_number}</td><td className="font-medium">{r.student_name}</td>
+                      <td>{formatChestNumber(r.chest_number) || '-'}</td><td className="font-medium">{r.student_name}</td>
                       <td className="font-semibold">{r.final_score != null ? Number(r.final_score).toFixed(2) : '-'}</td>
                     </tr>
                   ))}

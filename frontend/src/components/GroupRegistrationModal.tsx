@@ -5,6 +5,7 @@ import { Event } from '../types';
 import toast from 'react-hot-toast';
 import { Users, Search, X, CheckCircle, Loader, AlertCircle, UserPlus } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { formatChestNumber } from '../lib/utils';
 
 interface LookedUpStudent {
   id: number;
@@ -179,7 +180,7 @@ export function GroupRegistrationModal({ isOpen, onClose, event }: Props) {
                       <div className="mt-1.5 flex items-center gap-2 text-sm text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
                         <CheckCircle size={14} />
                         <span className="font-medium">{slot.student.name}</span>
-                        {slot.student.chest_number && <span className="text-xs text-emerald-500">· Chest {slot.student.chest_number}</span>}
+                        {slot.student.chest_number && <span className="text-xs text-emerald-500">· Chest {formatChestNumber(slot.student.chest_number)}</span>}
                         {slot.student.class_course && <span className="text-xs text-gray-500">· {slot.student.class_course}</span>}
                         {slot.student.semester && <span className="text-xs text-gray-500">· Sem {slot.student.semester}</span>}
                       </div>

@@ -7,6 +7,7 @@ import { PointsEntry } from '../../types';
 import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 import { VirtualTableBody } from '../../components/ui/VirtualTableBody';
 import { useProgressiveList } from '../../hooks/useProgressiveList';
+import { formatChestNumber } from '../../lib/utils';
 
 export function PointsTablePage() {
   const [department, setDepartment] = useState('');
@@ -91,7 +92,7 @@ export function PointsTablePage() {
                       <span className="font-semibold text-gray-900">{p.student_name}</span>
                       <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
                         <span className="badge badge-blue">{p.class_course || '-'}</span>
-                        <span>Chest: {p.chest_number || '-'}</span>
+                        <span>Chest: {formatChestNumber(p.chest_number) || '-'}</span>
                       </div>
                     </div>
                     <span className="font-bold text-indigo-600 text-lg shrink-0">{p.total_points} pts</span>
@@ -128,7 +129,7 @@ export function PointsTablePage() {
                   renderRow={(p: PointsEntry) => (
                     <tr key={p.student_id} className={p.rank === 1 ? 'bg-amber-50' : p.rank === 2 ? 'bg-slate-50' : p.rank === 3 ? 'bg-orange-50' : ''}>
                       <td className="font-bold text-lg">#{p.rank}</td>
-                      <td>{p.chest_number || '-'}</td>
+                      <td>{formatChestNumber(p.chest_number) || '-'}</td>
                       <td className="font-medium">{p.student_name}</td>
                       <td><span className="badge badge-blue">{p.class_course || '-'}</span></td>
                       <td className="text-gray-500">{p.arts_points}</td>

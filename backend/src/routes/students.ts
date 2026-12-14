@@ -1,12 +1,22 @@
 import express from 'express';
 import { randomUUID } from 'crypto';
+import { Readable } from 'stream';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireStudentManager, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
-import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
+import { DEPARTMENTS, formatChestNumber, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { invalidateCachePrefix } from '../lib/cache';
 import { generateTemporaryPassword, hashPassword } from '../lib/security';
+import {
+  deleteStudentPhoto,
+  isManagedStudentPhoto,
+  loadStudentPhoto,
+  storeStudentPhoto,
+  STUDENT_PHOTO_MAX_BYTES,
+  validateStudentPhoto,
+  type StudentPhotoMime,
+} from '../lib/studentPhoto';
 
 const router = express.Router();
 const DEFAULT_STUDENT_INITIAL_PASSWORD = '123';
@@ -23,13 +33,107 @@ function parseOptionalDate(val: any): Date | null {
 
 function serializeStudentRow(row: any) {
   if (!row) return row;
+  const { photo, ...safeRow } = row;
   return {
-    ...row,
+    ...safeRow,
+    photo_url: isManagedStudentPhoto(photo)
+      ? `/students/${row.id}/photo?v=${encodeURIComponent(String(row.updated_at instanceof Date ? row.updated_at.getTime() : row.updated_at || ''))}`
+      : null,
     date_of_birth: formatDateOnly(row.date_of_birth),
     is_active: row.is_active === undefined ? undefined : row.is_active ? 1 : 0,
     must_change_password: row.must_change_password === undefined ? undefined : row.must_change_password ? 1 : 0,
     total_points: row.total_points !== undefined ? Number(row.total_points || 0) : undefined,
   };
+}
+
+const photoBodyParser = express.raw({ type: 'application/octet-stream', limit: STUDENT_PHOTO_MAX_BYTES });
+
+function parsePhotoBody(req: any, res: any, next: any) {
+  photoBodyParser(req, res, (error: any) => {
+    if (!error) return next();
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Image must be 5 MB or smaller' });
+    return res.status(400).json({ error: 'Could not read image upload' });
+  });
+}
+
+function getPhotoMetadata(req: any): { fileName: string; mimeType: string } {
+  let fileName = String(req.get('x-file-name') || '');
+  try { fileName = decodeURIComponent(fileName); } catch { fileName = ''; }
+  return { fileName, mimeType: String(req.get('x-file-type') || '').toLowerCase() };
+}
+
+function canReadStudentPhoto(user: any, student: { user_id: number; department_code: string | null }): boolean {
+  if (user.role === 'student') return Number(student.user_id) === Number(user.id);
+  if (user.role === 'tutor') return !!user.departmentCode && student.department_code === user.departmentCode;
+  return ['admin', 'superadmin', 'owner'].includes(user.role);
+}
+
+async function sendStudentPhoto(photo: string | null, res: express.Response) {
+  if (!isManagedStudentPhoto(photo)) return res.status(404).json({ error: 'Profile photo not found' });
+  try {
+    const result = await loadStudentPhoto(photo!);
+    if (!result || result.statusCode !== 200) return res.status(404).json({ error: 'Profile photo not found' });
+    res.setHeader('Content-Type', result.blob.contentType);
+    res.setHeader('Content-Length', String(result.blob.size));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    Readable.fromWeb(result.stream as any).pipe(res);
+    return undefined;
+  } catch {
+    return res.status(503).json({ error: 'Profile photo storage is unavailable' });
+  }
+}
+
+async function updateStudentPhoto(student: { id: number; photo: string | null }, req: any, res: express.Response) {
+  const data = req.body;
+  if (!Buffer.isBuffer(data)) return res.status(400).json({ error: 'Upload an image file' });
+  const { fileName, mimeType } = getPhotoMetadata(req);
+  const validationError = validateStudentPhoto(data, mimeType, fileName);
+  if (validationError) return res.status(data.length > STUDENT_PHOTO_MAX_BYTES ? 413 : 400).json({ error: validationError });
+
+  let nextPhoto: string;
+  try {
+    nextPhoto = await storeStudentPhoto(student.id, data, mimeType as StudentPhotoMime);
+  } catch {
+    return res.status(503).json({ error: 'Profile photo storage is not configured or unavailable' });
+  }
+
+  let changed: { count: number };
+  try {
+    changed = await prisma.student.updateMany({
+      where: { id: student.id, photo: student.photo },
+      data: { photo: nextPhoto },
+    });
+  } catch {
+    await deleteStudentPhoto(nextPhoto).catch(() => undefined);
+    return res.status(500).json({ error: 'Could not save profile photo' });
+  }
+  if (changed.count !== 1) {
+    await deleteStudentPhoto(nextPhoto).catch(() => undefined);
+    return res.status(409).json({ error: 'Profile photo changed. Refresh and try again.' });
+  }
+  if (isManagedStudentPhoto(student.photo)) await deleteStudentPhoto(student.photo!).catch(() => undefined);
+  await logAction(req.user.id, 'UPDATE', 'student_photo', String(student.id), 'Updated student profile photo').catch(() => undefined);
+  return res.json({ success: true, photo_url: `/students/${student.id}/photo?v=${Date.now()}` });
+}
+
+async function removeStudentPhoto(student: { id: number; photo: string | null }, req: any, res: express.Response) {
+  if (!student.photo) return res.json({ success: true, photo_url: null });
+  let changed: { count: number };
+  try {
+    changed = await prisma.student.updateMany({
+      where: { id: student.id, photo: student.photo },
+      data: { photo: null },
+    });
+  } catch {
+    return res.status(500).json({ error: 'Could not remove profile photo' });
+  }
+  if (changed.count !== 1) return res.status(409).json({ error: 'Profile photo changed. Refresh and try again.' });
+  if (isManagedStudentPhoto(student.photo)) await deleteStudentPhoto(student.photo!).catch(() => undefined);
+  await logAction(req.user.id, 'UPDATE', 'student_photo', String(student.id), 'Removed student profile photo').catch(() => undefined);
+  return res.json({ success: true, photo_url: null });
 }
 
 async function getStudentHistoricalSummary(
@@ -102,7 +206,7 @@ router.get('/next-chest', authenticateToken, requireStudentManager, async (req: 
     });
     const nextNum = (seq?.last_sequence || 0) + 1;
     const prefix = `${deptCode}S${semInt}`;
-    const nextChest = `${prefix}${String(nextNum).padStart(3, '0')}`;
+    const nextChest = `${prefix}${String(nextNum).padStart(4, '0')}`;
     res.json({ chest_number: nextChest });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
@@ -135,7 +239,7 @@ router.get('/export/csv', authenticateToken, requireStudentManager, async (req: 
 
     students.forEach((s) => {
       const row = headers.map((h) => {
-        const raw = s[h] ?? '';
+        const raw = h === 'chest_number' ? formatChestNumber(s[h]) : s[h] ?? '';
         const str = String(raw);
         const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
         return `"${safe.replace(/"/g, '""')}"`;
@@ -229,6 +333,80 @@ router.put('/me', authenticateToken, requireStudent, async (req: any, res) => {
     res.json({ success: true, message: 'Profile updated' });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+  }
+});
+
+router.put('/me/photo', authenticateToken, requireStudent, parsePhotoBody, async (req: any, res) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { user_id: Number(req.user.id) },
+      select: { id: true, photo: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Student not found' });
+    return updateStudentPhoto(student, req, res);
+  } catch {
+    return res.status(500).json({ error: 'Could not update profile photo' });
+  }
+});
+
+router.delete('/me/photo', authenticateToken, requireStudent, async (req: any, res) => {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { user_id: Number(req.user.id) },
+      select: { id: true, photo: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Student not found' });
+    return removeStudentPhoto(student, req, res);
+  } catch {
+    return res.status(500).json({ error: 'Could not remove profile photo' });
+  }
+});
+
+router.get('/:id/photo', authenticateToken, async (req: any, res) => {
+  const studentId = Number(req.params.id);
+  if (!Number.isInteger(studentId) || studentId <= 0) return res.status(404).json({ error: 'Student not found' });
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      select: { id: true, user_id: true, department_code: true, photo: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to view this profile photo' });
+    return sendStudentPhoto(student.photo, res);
+  } catch {
+    return res.status(500).json({ error: 'Could not load profile photo' });
+  }
+});
+
+router.put('/:id/photo', authenticateToken, requireStudentManager, parsePhotoBody, async (req: any, res) => {
+  const studentId = Number(req.params.id);
+  if (!Number.isInteger(studentId) || studentId <= 0) return res.status(400).json({ error: 'Invalid student ID' });
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      select: { id: true, user_id: true, department_code: true, photo: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to update this profile photo' });
+    return updateStudentPhoto(student, req, res);
+  } catch {
+    return res.status(500).json({ error: 'Could not update profile photo' });
+  }
+});
+
+router.delete('/:id/photo', authenticateToken, requireStudentManager, async (req: any, res) => {
+  const studentId = Number(req.params.id);
+  if (!Number.isInteger(studentId) || studentId <= 0) return res.status(400).json({ error: 'Invalid student ID' });
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      select: { id: true, user_id: true, department_code: true, photo: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to update this profile photo' });
+    return removeStudentPhoto(student, req, res);
+  } catch {
+    return res.status(500).json({ error: 'Could not remove profile photo' });
   }
 });
 

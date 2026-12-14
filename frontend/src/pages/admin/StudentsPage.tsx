@@ -16,6 +16,7 @@ import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
 import { ExportMenu } from '../../components/ui/ExportMenu';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useAuthStore } from '../../store/authStore';
+import { formatChestNumber } from '../../lib/utils';
 
 function AddStudentModal({
   onClose,
@@ -31,7 +32,7 @@ function AddStudentModal({
   const mut = useMutation({
     mutationFn: () => api.post('/students', form),
     onSuccess: (res) => {
-      toast.success(`Student created! Username: ${res.data.username}, Chest: ${res.data.chest_number}. First-time password change required.`);
+      toast.success(`Student created! Username: ${res.data.username}, Chest: ${formatChestNumber(res.data.chest_number)}. First-time password change required.`);
       queryClient.invalidateQueries({ queryKey: ['students'] });
       onClose();
     },
@@ -600,7 +601,7 @@ export function StudentsPage() {
                   </div>
                   <p className="text-xs text-gray-500">{s.username}</p>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-2 text-xs text-gray-600">
-                    <span>Chest: <strong>{s.chest_number || '-'}</strong></span><span>PRN: <strong>{s.prn || '-'}</strong></span>
+                    <span>Chest: <strong>{formatChestNumber(s.chest_number) || '-'}</strong></span><span>PRN: <strong>{s.prn || '-'}</strong></span>
                     <span>Semester: <strong>{s.semester || 1}</strong></span><span>Points: <strong>{(s as any).total_points || 0}</strong></span>
                     <span className="col-span-2">Dept: <strong>{s.department_code}{s.branch_code ? ` (${s.branch_code})` : ''} {s.division || ''}</strong></span>
                   </div>
@@ -662,7 +663,7 @@ export function StudentsPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="font-mono font-bold">{s.chest_number || '-'}</td>
+                  <td className="font-mono font-bold">{formatChestNumber(s.chest_number) || '-'}</td>
                   <td className="font-mono text-xs">{s.prn || '-'}</td>
                   <td>{s.department_code} {s.branch_code ? `(${s.branch_code})` : ''} {s.division}</td>
                   <td>{s.semester || 1}</td>
@@ -734,7 +735,7 @@ export function StudentsPage() {
             </p>
             <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 space-y-1.5 text-sm font-mono">
               <div><span className="text-gray-500 font-sans">PRN / Username:</span> <strong>{issuedCreds.username}</strong></div>
-              {issuedCreds.chest_number && <div><span className="text-gray-500 font-sans">Chest #:</span> <strong>{issuedCreds.chest_number}</strong></div>}
+              {issuedCreds.chest_number && <div><span className="text-gray-500 font-sans">Chest #:</span> <strong>{formatChestNumber(issuedCreds.chest_number)}</strong></div>}
               <div><span className="text-gray-500 font-sans">Temporary Password:</span> <strong className="text-emerald-700 select-all">{issuedCreds.temporary_password}</strong></div>
             </div>
             <div className="flex justify-end gap-2">

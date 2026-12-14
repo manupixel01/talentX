@@ -13,6 +13,7 @@ import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 import { fetchAllRegistrations } from '../../lib/eventExport';
 import { CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import { DEPARTMENTS, SEMESTERS } from '../../lib/constants';
+import { formatChestNumber } from '../../lib/utils';
 
 type PendingAction =
   | { kind: 'approve_withdraw' | 'reject_withdraw'; reg: any }
@@ -146,7 +147,7 @@ export function RegistrationsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-semibold text-gray-900">{r.student_name}</p>
-                      <p className="text-xs text-gray-500 font-mono">Chest: {r.chest_number || '-'} · {r.prn}</p>
+                      <p className="text-xs text-gray-500 font-mono">Chest: {formatChestNumber(r.chest_number) || '-'} · {r.prn}</p>
                       <p className="text-xs text-gray-500">{r.department} (Sem {r.semester})</p>
                     </div>
                     <StatusBadge status={r.status} />
@@ -176,7 +177,7 @@ export function RegistrationsPage() {
                     <tr key={r.id}>
                       <td>
                         <div className="font-medium">{r.student_name}</div>
-                        <div className="text-xs text-gray-500 font-mono">Chest: {r.chest_number || '-'}</div>
+                        <div className="text-xs text-gray-500 font-mono">Chest: {formatChestNumber(r.chest_number) || '-'}</div>
                       </td>
                       <td>
                         <div className="font-mono text-xs">{r.prn}</div>

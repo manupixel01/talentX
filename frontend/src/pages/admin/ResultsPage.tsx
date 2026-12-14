@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Event, Category } from '../../types';
-import { getMedalEmoji } from '../../lib/utils';
+import { formatChestNumber, getMedalEmoji } from '../../lib/utils';
 import { FilterPanel, FilterConfig } from '../../components/ui/FilterPanel';
 import { ExportMenu } from '../../components/ui/ExportMenu';
 import { Pagination } from '../../components/ui/Pagination';
@@ -198,7 +198,7 @@ export function ResultsPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-semibold text-gray-900">{r.student_name}</p>
-                      <p className="text-xs text-gray-500 font-mono">Chest: {r.chest_number || '-'} · {r.prn}</p>
+                      <p className="text-xs text-gray-500 font-mono">Chest: {formatChestNumber(r.chest_number) || '-'} · {r.prn}</p>
                       <p className="text-xs text-gray-500">{r.department} (Sem {r.semester})</p>
                     </div>
                     <span className="font-bold text-lg shrink-0">{r.position} {getMedalEmoji(r.position)}</span>
@@ -231,7 +231,7 @@ export function ResultsPage() {
                       </td>
                       <td>
                         <div className="font-medium">{r.student_name}</div>
-                        <div className="text-xs text-gray-500 font-mono">Chest: {r.chest_number || '-'}</div>
+                        <div className="text-xs text-gray-500 font-mono">Chest: {formatChestNumber(r.chest_number) || '-'}</div>
                       </td>
                       <td>
                         <div className="font-mono text-xs">{r.prn}</div>

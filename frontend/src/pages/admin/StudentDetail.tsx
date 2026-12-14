@@ -9,10 +9,11 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
-import { getMedalEmoji } from '../../lib/utils';
+import { formatChestNumber, getMedalEmoji } from '../../lib/utils';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { StudentPhotoEditor } from '../../components/StudentPhotoEditor';
 
 const ACTIVE_STATUSES = ['registered', 'confirmed', 'pending_group', 'withdrawal_pending'];
 const CANCELLED_STATUSES = ['withdrawn', 'cancelled'];
@@ -70,7 +71,7 @@ function EditStudentModal({ student, onClose }: { student: Student; onClose: () 
             </select>
           </div>
 
-          <div><label className="form-label">Chest # (Auto-updates if Dept/Sem changes)</label><input className="form-input bg-gray-50" disabled {...f('chest_number')} /></div>
+          <div><label className="form-label">Chest # (Auto-updates if Dept/Sem changes)</label><input className="form-input bg-gray-50" readOnly value={formatChestNumber(student.chest_number)} /></div>
           <div><label className="form-label">Phone</label><input className="form-input" {...f('phone')} /></div>
           <div><label className="form-label">Email</label><input type="email" className="form-input" {...f('email')} /></div>
         </div>
@@ -169,11 +170,16 @@ export function StudentDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Profile card */}
         <div className="card flex flex-col items-center py-8 gap-4">
-          <div className="w-24 h-24 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 text-4xl font-bold">{student.name.charAt(0)}</div>
+          <StudentPhotoEditor
+            studentName={student.name}
+            photoUrl={student.photo_url}
+            uploadPath={`/students/${student.id}/photo`}
+            invalidateQueryKey={['student', id]}
+          />
           <div className="text-center">
             <h3 className="text-xl font-bold">{student.name}</h3>
             <p className="text-gray-500 text-sm">{(student as any).username}</p>
-            {student.chest_number && <span className="badge badge-amber mt-2 text-sm px-3 py-1">Chest: {student.chest_number}</span>}
+            {student.chest_number && <span className="badge badge-amber mt-2 text-sm px-3 py-1">Chest: {formatChestNumber(student.chest_number)}</span>}
           </div>
           <div className="w-full border-t pt-4 space-y-2 text-sm">
             <div className="flex justify-between gap-3"><span className="text-gray-500 shrink-0">PRN</span><span className="font-mono font-medium text-right break-all">{student.prn || '-'}</span></div>

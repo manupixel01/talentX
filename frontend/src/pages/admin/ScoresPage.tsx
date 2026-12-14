@@ -4,6 +4,7 @@ import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Event, ScoreEntry } from '../../types';
 import { VirtualTableBody } from '../../components/ui/VirtualTableBody';
+import { formatChestNumber } from '../../lib/utils';
 
 export function ScoresPage() {
   const [selectedEvent, setSelectedEvent] = useState('');
@@ -69,7 +70,7 @@ export function ScoresPage() {
                     const scoreMap = new Map((row.judge_scores || []).map(js => [js.judge_id, js]));
                     return (
                       <tr key={row.student_id}>
-                        <td>{row.chest_number || '-'}</td>
+                        <td>{formatChestNumber(row.chest_number) || '-'}</td>
                         <td className="font-medium">{row.student_name}</td>
                         {judges.map(judge => {
                           const judgeScore = scoreMap.get(judge.judge_id);

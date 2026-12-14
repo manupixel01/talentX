@@ -1,9 +1,14 @@
 import fileSaver from 'file-saver';
 import { jsPDF } from 'jspdf';
 import type { Event, Registration } from '../types';
-import { formatDate, formatDateTime } from './utils.ts';
+import { formatChestNumber, formatDate, formatDateTime } from './utils.ts';
 
 const saveAs: typeof fileSaver.saveAs = (fileSaver as any).saveAs || fileSaver;
+
+function exportValue(item: any, key: string): any {
+  const value = item?.[key] ?? '';
+  return /chest/i.test(key) && value !== '' ? formatChestNumber(value) : value;
+}
 
 function sanitizeCsvCell(raw: any): string {
   const str = raw == null ? '' : String(raw);
@@ -13,7 +18,7 @@ function sanitizeCsvCell(raw: any): string {
 
 export const exportToCSV = (data: any[], columns: { header: string; key: string }[], filename: string) => {
   const headerLine = columns.map((c) => sanitizeCsvCell(c.header)).join(',');
-  const rows = data.map((item) => columns.map((c) => sanitizeCsvCell(item[c.key] ?? '')).join(','));
+  const rows = data.map((item) => columns.map((c) => sanitizeCsvCell(exportValue(item, c.key))).join(','));
   const csv = [headerLine, ...rows].join('\r\n');
   saveAs(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }), `${filename}.csv`);
 };
@@ -23,7 +28,7 @@ export const exportToExcel = async (data: any[], columns: { header: string; key:
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Data');
   sheet.columns = columns.map((c) => ({ header: c.header, key: c.key, width: 24 }));
-  data.forEach((item) => sheet.addRow(Object.fromEntries(columns.map((c) => [c.key, item[c.key] ?? '']))));
+  data.forEach((item) => sheet.addRow(Object.fromEntries(columns.map((c) => [c.key, exportValue(item, c.key)]))));
   const buffer = await workbook.xlsx.writeBuffer();
   saveAs(
     new Blob([buffer as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -54,7 +59,7 @@ function estimateColumnWidths(data: any[], columns: PDFColumn[]): { cols: Comput
   const cols = columns.map((col) => {
     let maxLen = col.header.length;
     data.forEach((item) => {
-      const val = item[col.key] != null ? String(item[col.key]) : '';
+      const val = String(exportValue(item, col.key));
       if (val.length > maxLen) maxLen = val.length;
     });
     const minW = col.minWidth ?? Math.max(12, Math.min(col.header.length * 2.1 + 5, 34));
@@ -144,7 +149,7 @@ function drawTableRows(
   data.forEach((item, index) => {
     let maxLines = 1;
     const rowValues = colWidths.map((col) => {
-      const val = item[col.key] != null ? String(item[col.key]) : '';
+      const val = String(exportValue(item, col.key));
       const lines = doc.splitTextToSize(val, Math.max(6, col.width - 3)) as string[];
       if (lines.length > maxLines) maxLines = lines.length;
       return lines;
@@ -395,7 +400,7 @@ function prepareEventRosterRows(event: Event, participants: Registration[]) {
     serial_no: String(idx + 1),
     student_name: p.student_name || '-',
     prn: p.prn || '-',
-    chest_number: p.chest_number || '-',
+    chest_number: formatChestNumber(p.chest_number || '-') || '-',
     department: formatDepartmentDisplay(p),
     semester: p.semester != null ? String(p.semester) : '-',
     team_name: formatTeamNameDisplay(p),

@@ -4,7 +4,7 @@ import { Trophy, Award, Users, ArrowLeft, Medal, Shield, FileSpreadsheet, Downlo
 import api from '../lib/api';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { exportToExcel, exportToPDF } from '../lib/exportUtils';
-import { getMedalEmoji, formatDate } from '../lib/utils';
+import { getMedalEmoji, formatDate, formatChestNumber } from '../lib/utils';
 
 export function DepartmentLeaderboardPage() {
   const [academicYear, setAcademicYear] = useState('');
@@ -92,7 +92,7 @@ export function DepartmentLeaderboardPage() {
                     <tr key={s.student_id}>
                       <td className="font-bold">#{idx + 1}</td>
                       <td className="font-medium">{s.student_name}</td>
-                      <td className="font-mono text-xs">{s.chest_number || '-'}</td>
+                      <td className="font-mono text-xs">{formatChestNumber(s.chest_number) || '-'}</td>
                       <td className="text-purple-700">{s.arts_points}</td>
                       <td className="text-emerald-700">{s.sports_points}</td>
                       <td className="font-bold text-indigo-700">{s.total_points}</td>
@@ -135,7 +135,7 @@ export function DepartmentLeaderboardPage() {
                 {deptDetail.achievements?.map((a: any) => (
                   <tr key={a.id}>
                     <td className="font-bold">{getMedalEmoji(a.position)} #{a.position}</td>
-                    <td className="font-medium">{a.student_name} <span className="text-xs text-gray-400">({a.chest_number})</span></td>
+                    <td className="font-medium">{a.student_name} <span className="text-xs text-gray-400">({formatChestNumber(a.chest_number) || '-'})</span></td>
                     <td>{a.event_name}</td>
                     <td><span className="badge badge-gray">{a.category_name}</span></td>
                     <td className="font-bold text-indigo-600">+{a.points_awarded}</td>

@@ -10,7 +10,7 @@ export interface User {
 
 export interface Student {
   id: number; user_id: number; student_id: string; prn: string;
-  admission_number?: string; name: string; photo?: string;
+  admission_number?: string; name: string; photo_url?: string | null;
   department_code?: string; department_name?: string; branch_code?: string; branch_name?: string; division?: string; semester?: number; gender?: string;
   date_of_birth?: string; phone?: string; email?: string;
   chest_number?: string; username: string; is_active: number;
@@ -142,6 +142,7 @@ export interface Certificate {
   student_name?: string; prn?: string; chest_number?: string;
   event_id: number; event_name?: string;
   category_name?: string;
+  student_photo_url?: string | null;
   cert_type: 'participation' | 'first' | 'second' | 'third' | 'special';
   issued_at: string; is_printed: number;
 }

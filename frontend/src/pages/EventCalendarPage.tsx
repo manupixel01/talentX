@@ -19,6 +19,15 @@ const typeStyles: Record<string, { badge: string; label: string }> = {
   general: { badge: 'badge-blue', label: 'General' },
 };
 
+const typeDotStyles: Record<string, string> = {
+  arts: 'bg-violet-500',
+  sports: 'bg-emerald-500',
+  track: 'bg-amber-500',
+  tournament: 'bg-indigo-500',
+  deadline: 'bg-red-500',
+  general: 'bg-blue-500',
+};
+
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -33,6 +42,7 @@ export function EventCalendarPage() {
 
   const [view, setView] = useState<'month' | 'week' | 'agenda'>('month');
   const [cursorDate, setCursorDate] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState(() => toIsoDate(new Date()));
   const [department, setDepartment] = useState('');
   const [eventType, setEventType] = useState('');
   const [dateFilter, setDateFilter] = useState('');
@@ -166,10 +176,22 @@ export function EventCalendarPage() {
   }, [cursorDate]);
 
   const stepPeriod = (dir: -1 | 1) => {
-    const next = new Date(cursorDate);
-    if (view === 'month') next.setMonth(next.getMonth() + dir);
-    else next.setDate(next.getDate() + dir * 7);
+    const next = view === 'month'
+      ? new Date(cursorDate.getFullYear(), cursorDate.getMonth() + dir, 1)
+      : new Date(cursorDate);
+    if (view !== 'month') next.setDate(next.getDate() + dir * 7);
     setCursorDate(next);
+    setSelectedDate(toIsoDate(next));
+    setDateFilter('');
+  };
+
+  const chooseMonth = (value: string) => {
+    if (!/^\d{4}-\d{2}$/.test(value)) return;
+    const [year, month] = value.split('-').map(Number);
+    const next = new Date(year, month - 1, 1);
+    setCursorDate(next);
+    setSelectedDate(toIsoDate(next));
+    setDateFilter('');
   };
 
   const renderEventPill = (item: any) => {
@@ -196,6 +218,11 @@ export function EventCalendarPage() {
       </div>
     );
   };
+
+  const selectedDayEvents = eventsByDate.get(selectedDate) || [];
+  const selectedDateLabel = new Date(`${selectedDate}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+  });
 
   return (
     <div className="space-y-6">
@@ -257,52 +284,126 @@ export function EventCalendarPage() {
           <label htmlFor="calendar-date" className="block text-xs font-semibold text-gray-600 mb-1">Jump to Date</label>
           <input id="calendar-date" type="date" value={dateFilter} onChange={e => {
             setDateFilter(e.target.value);
-            if (e.target.value) setCursorDate(new Date(e.target.value + 'T00:00:00'));
+            if (e.target.value) {
+              const selected = new Date(`${e.target.value}T00:00:00`);
+              setCursorDate(selected);
+              setSelectedDate(e.target.value);
+            }
           }} className="form-input" />
         </div>
       </div>
 
       {view !== 'agenda' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 sm:px-4 py-3 rounded-xl border border-gray-100">
-          <button type="button" aria-label="Previous period" onClick={() => stepPeriod(-1)} className="btn-secondary btn-sm"><ChevronLeft size={16} /></button>
-          <div className="text-center flex-1 min-w-[140px]">
-            <h3 className="font-bold text-sm sm:text-base text-gray-900">
-              {cursorDate.toLocaleDateString(undefined, view === 'month' ? { month: 'long', year: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}
-            </h3>
+        <div className="grid grid-cols-[40px_minmax(0,1fr)_auto_40px] items-center gap-1.5 bg-white px-2 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-gray-100">
+          <button type="button" aria-label="Previous period" onClick={() => stepPeriod(-1)} className="btn-secondary btn-sm !min-h-10 !w-10 !p-0 justify-center">
+            <ChevronLeft size={18} />
+          </button>
+          <div className="text-center min-w-0">
+            {view === 'month' ? (
+              <>
+                <h3 className="hidden sm:block font-bold text-sm sm:text-base text-gray-900">
+                  {cursorDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+                </h3>
+                <label className="sm:hidden block">
+                  <span className="sr-only">Select month and year</span>
+                  <input
+                    type="month"
+                    aria-label="Select month and year"
+                    value={`${cursorDate.getFullYear()}-${String(cursorDate.getMonth() + 1).padStart(2, '0')}`}
+                    onChange={e => chooseMonth(e.target.value)}
+                    className="w-full min-w-0 border-0 bg-transparent p-1 text-center text-sm font-bold text-gray-900 focus:ring-2 focus:ring-indigo-500 rounded-md"
+                  />
+                </label>
+              </>
+            ) : (
+              <h3 className="font-bold text-sm sm:text-base text-gray-900 truncate">
+                {cursorDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              </h3>
+            )}
           </div>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setCursorDate(new Date())} className="btn-secondary btn-sm">Today</button>
-            <button type="button" aria-label="Next period" onClick={() => stepPeriod(1)} className="btn-secondary btn-sm"><ChevronRight size={16} /></button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const today = new Date();
+              setCursorDate(today);
+              setSelectedDate(toIsoDate(today));
+              setDateFilter('');
+            }}
+            className="btn-secondary btn-sm !min-h-10 !px-2.5 sm:!px-3"
+          >Today</button>
+          <button type="button" aria-label="Next period" onClick={() => stepPeriod(1)} className="btn-secondary btn-sm !min-h-10 !w-10 !p-0 justify-center">
+            <ChevronRight size={18} />
+          </button>
         </div>
       )}
 
       {isLoading ? (
         <LoadingSpinner />
       ) : view === 'month' ? (
-        <div className="card !p-2 sm:!p-4 overflow-x-auto">
-          <div className="min-w-[680px]">
-            <div className="grid grid-cols-7 text-center text-xs font-semibold text-gray-500 pb-2 border-b border-gray-100">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d}>{d}</div>)}
+        <div className="space-y-3 min-w-0">
+        <div className="card !min-w-0 !p-2 sm:!p-4">
+          <div className="w-full min-w-0">
+            <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-semibold text-gray-500 pb-2 border-b border-gray-100">
+              {[
+                ['S', 'Sunday'], ['M', 'Monday'], ['T', 'Tuesday'], ['W', 'Wednesday'],
+                ['T', 'Thursday'], ['F', 'Friday'], ['S', 'Saturday'],
+              ].map(([label, full]) => <div key={full} aria-label={full} title={full}>{label}</div>)}
             </div>
-            <div className="grid grid-cols-7 gap-1 mt-1">
+            <div className="grid grid-cols-7 gap-0.5 sm:gap-1 mt-1">
               {monthDays.map(cell => {
                 const dayEvents = eventsByDate.get(cell.iso) || [];
                 const isToday = cell.iso === toIsoDate(new Date());
+                const isSelected = cell.iso === selectedDate;
                 return (
                   <div
                     key={cell.iso}
-                    className={`min-h-[104px] p-1.5 rounded-lg border ${
+                    className={`relative h-[66px] sm:h-[96px] lg:h-[112px] min-w-0 overflow-hidden p-0.5 sm:p-1.5 rounded-md sm:rounded-lg border ${
                       cell.inMonth ? 'bg-white border-gray-100' : 'bg-gray-50/70 border-gray-100 opacity-60'
-                    } ${isToday ? 'ring-2 ring-indigo-500' : ''}`}
+                    } ${isToday ? 'ring-2 ring-indigo-500 ring-inset' : ''} ${isSelected ? 'bg-indigo-50/70 border-indigo-300' : ''}`}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className={`text-xs font-bold ${isToday ? 'text-indigo-700' : 'text-gray-700'}`}>{cell.date.getDate()}</span>
+                    <div className="flex items-center justify-between gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={`${cell.date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'}` : ''}`}
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedDate(cell.iso)}
+                        className={`flex min-h-9 min-w-0 flex-1 items-center justify-center sm:justify-start sm:px-1 rounded-md text-xs sm:text-sm font-bold focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                          isToday ? 'text-indigo-700' : 'text-gray-700'
+                        } ${isSelected ? 'bg-indigo-100 text-indigo-800' : 'hover:bg-gray-100'}`}
+                      >
+                        <span>{cell.date.getDate()}</span>
+                        {dayEvents.length > 0 && (
+                          <span className="ml-1 hidden sm:inline-flex rounded-full bg-indigo-100 px-1.5 text-[10px] leading-4 text-indigo-800" aria-hidden="true">
+                            {dayEvents.length}
+                          </span>
+                        )}
+                      </button>
                       {isAdmin && (
-                        <button type="button" onClick={() => openCreate(cell.iso)} className="text-[11px] text-gray-400 hover:text-indigo-600">+</button>
+                        <button type="button" aria-label={`Add event on ${cell.iso}`} onClick={() => openCreate(cell.iso)} className="hidden lg:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-indigo-50 hover:text-indigo-600">+</button>
                       )}
                     </div>
-                    <div className="space-y-1 max-h-24 overflow-y-auto">
+                    {dayEvents.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDate(cell.iso)}
+                        className="mt-0.5 flex min-h-5 max-w-full items-center gap-0.5 overflow-hidden rounded px-0.5 text-[9px] font-semibold leading-4 text-indigo-800 hover:bg-indigo-50 sm:hidden"
+                        aria-label={`View ${dayEvents.length} event${dayEvents.length === 1 ? '' : 's'} on ${cell.iso}`}
+                      >
+                        {dayEvents.slice(0, 3).map((item: any) => (
+                          <span key={item.uid} className={`h-1.5 w-1.5 shrink-0 rounded-full ${typeDotStyles[item.event_type] || typeDotStyles.general}`} />
+                        ))}
+                        <span className="truncate">{dayEvents.length} event{dayEvents.length === 1 ? '' : 's'}</span>
+                      </button>
+                    )}
+                    <div className="hidden sm:block lg:hidden mt-0.5 space-y-0.5 overflow-hidden">
+                      {dayEvents.slice(0, 2).map((item: any) => (
+                        <button key={item.uid} type="button" onClick={() => setSelectedDate(cell.iso)} className="block w-full truncate rounded bg-indigo-50 px-1 py-0.5 text-left text-[10px] font-medium leading-4 text-indigo-900">
+                          {item.start_time ? `${item.start_time} · ` : ''}{item.title}
+                        </button>
+                      ))}
+                      {dayEvents.length > 2 && <button type="button" onClick={() => setSelectedDate(cell.iso)} className="text-[10px] font-semibold text-indigo-700">+{dayEvents.length - 2} more</button>}
+                    </div>
+                    <div className="hidden lg:block mt-1 max-h-[72px] space-y-1 overflow-y-auto">
                       {dayEvents.map(renderEventPill)}
                     </div>
                   </div>
@@ -311,8 +412,63 @@ export function EventCalendarPage() {
             </div>
           </div>
         </div>
+        <section className="card !p-4 sm:!p-5 space-y-3 lg:hidden" aria-labelledby="selected-calendar-day">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 id="selected-calendar-day" className="font-bold text-gray-900">{selectedDateLabel}</h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {selectedDayEvents.length === 0 ? 'No events scheduled' : `${selectedDayEvents.length} event${selectedDayEvents.length === 1 ? '' : 's'}`}
+              </p>
+            </div>
+            {isAdmin && (
+              <button type="button" onClick={() => openCreate(selectedDate)} className="btn-primary btn-sm shrink-0">
+                <Plus size={15} /> Add Event
+              </button>
+            )}
+          </div>
+          {selectedDayEvents.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-sm text-gray-500">
+              Choose another date or add an event to this day.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {selectedDayEvents.map((item: any) => {
+                const st = typeStyles[item.event_type] || typeStyles.general;
+                const isCancelled = item.status === 'cancelled';
+                return (
+                  <article key={item.uid} className={`min-w-0 rounded-xl border p-3 ${isCancelled ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-white'}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`badge ${st.badge}`}>{st.label}</span>
+                          {item.department_code && <span className="badge badge-blue">{item.department_code}</span>}
+                          {isCancelled && <span className="badge badge-red">Cancelled</span>}
+                        </div>
+                        <h4 className={`break-words font-semibold text-gray-900 ${isCancelled ? 'line-through' : ''}`}>{item.title}</h4>
+                        {(item.start_time || item.venue) && (
+                          <div className="flex flex-col gap-1 text-xs text-gray-600 sm:flex-row sm:flex-wrap sm:gap-x-4">
+                            {item.start_time && <span className="inline-flex items-center gap-1"><Clock size={13} className="shrink-0" />{item.start_time}{item.end_time ? ` – ${item.end_time}` : ''}</span>}
+                            {item.venue && <span className="inline-flex min-w-0 items-center gap-1 break-words"><MapPin size={13} className="shrink-0" /><span className="break-words">{item.venue}</span></span>}
+                          </div>
+                        )}
+                        {item.description && <p className="break-words whitespace-pre-wrap text-sm text-gray-600">{item.description}</p>}
+                      </div>
+                      {isAdmin && item.editable && (
+                        <div className="flex shrink-0 gap-1">
+                          <button type="button" onClick={() => openEdit(item)} aria-label={`Edit ${item.title}`} className="btn-secondary btn-sm !h-10 !w-10 !p-0"><Edit3 size={15} /></button>
+                          <button type="button" onClick={() => setConfirmDelete(item)} aria-label={`Delete ${item.title}`} className="btn-danger btn-sm !h-10 !w-10 !p-0"><Trash2 size={15} /></button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        </div>
       ) : view === 'week' ? (
-        <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 min-w-0">
           {weekDays.map(day => {
             const dayEvents = eventsByDate.get(day.iso) || [];
             return (
@@ -344,19 +500,19 @@ export function EventCalendarPage() {
               const st = typeStyles[item.event_type] || typeStyles.general;
               const isCancelled = item.status === 'cancelled';
               return (
-                <div key={item.uid} className={`card flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${isCancelled ? 'border-red-200 bg-red-50/40 opacity-85' : ''}`}>
-                  <div className="space-y-1">
+                <div key={item.uid} className={`card min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${isCancelled ? 'border-red-200 bg-red-50/40 opacity-85' : ''}`}>
+                  <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className={`badge ${st.badge}`}>{st.label}</span>
                       {isCancelled && <span className="badge badge-red">Cancelled</span>}
                       {item.department_code && <span className="badge badge-blue">{item.department_code}</span>}
                       <span className="text-xs font-mono text-gray-500">{item.date}</span>
                     </div>
-                    <h3 className={`font-bold text-gray-900 ${isCancelled ? 'line-through' : ''}`}>{item.title}</h3>
-                    {item.description && <p className="text-xs text-gray-600">{item.description}</p>}
+                    <h3 className={`break-words font-bold text-gray-900 ${isCancelled ? 'line-through' : ''}`}>{item.title}</h3>
+                    {item.description && <p className="break-words whitespace-pre-wrap text-xs text-gray-600">{item.description}</p>}
                     <div className="flex flex-wrap gap-4 text-xs text-gray-500 pt-1">
                       {item.start_time && <span className="inline-flex items-center gap-1"><Clock size={12} /> {item.start_time}{item.end_time ? ` - ${item.end_time}` : ''}</span>}
-                      {item.venue && <span className="inline-flex items-center gap-1"><MapPin size={12} /> {item.venue}</span>}
+                      {item.venue && <span className="inline-flex min-w-0 items-center gap-1 break-words"><MapPin size={12} className="shrink-0" /> <span className="break-words">{item.venue}</span></span>}
                     </div>
                   </div>
                   {isAdmin && item.editable && (

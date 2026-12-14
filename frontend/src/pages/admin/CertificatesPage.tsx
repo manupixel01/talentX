@@ -3,16 +3,17 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { CertificatePreview } from '../../components/CertificatePreview';
+import { CertificatePreview, downloadCertificateBatch } from '../../components/CertificatePreview';
 import { Modal } from '../../components/ui/Modal';
 import { VirtualTableBody } from '../../components/ui/VirtualTableBody';
 import { useProgressiveList } from '../../hooks/useProgressiveList';
 import { Certificate } from '../../types';
-import { X, Award, Search, Upload, Image as ImageIcon, PenLine, ShieldCheck, ShieldOff, History, RotateCcw, ExternalLink } from 'lucide-react';
+import { X, Award, Search, Upload, Download, Image as ImageIcon, PenLine, ShieldCheck, ShieldOff, History, RotateCcw, ExternalLink } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { formatDateTime } from '../../lib/utils';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { formatChestNumber } from '../../lib/utils';
 
 function IssueCertModal({ onClose }: { onClose: () => void }) {
   useDialogA11y(true, onClose);
@@ -44,7 +45,7 @@ function IssueCertModal({ onClose }: { onClose: () => void }) {
           <div><label className="form-label">Student *</label>
             <select className="form-input" value={form.studentId} onChange={e => setForm({ ...form, studentId: e.target.value })}>
               <option value="">-- Select Student --</option>
-              {students?.map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.chest_number})</option>)}
+              {students?.map((s: any) => <option key={s.id} value={s.id}>{s.name} ({formatChestNumber(s.chest_number)})</option>)}
             </select>
           </div>
           <div><label className="form-label">Event *</label>
@@ -122,6 +123,8 @@ export function CertificatesPage() {
   const [revokeCert, setRevokeCert] = useState<Certificate | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [historyCertId, setHistoryCertId] = useState<number | null>(null);
+  const [selectedCertIds, setSelectedCertIds] = useState<Set<number>>(new Set());
+  const [bulkDownloading, setBulkDownloading] = useState(false);
 
   const { data: certs, isLoading } = useQuery({
     queryKey: ['certificates'],
@@ -129,6 +132,33 @@ export function CertificatesPage() {
   });
   const certRows = useMemo(() => certs || [], [certs]);
   const mobileCerts = useProgressiveList(certRows, 25, 25);
+  const selectedCertificates = certRows.filter(cert => selectedCertIds.has(cert.id));
+
+  const toggleCertificate = (certificateId: number) => {
+    setSelectedCertIds(current => {
+      const next = new Set(current);
+      if (next.has(certificateId)) next.delete(certificateId);
+      else next.add(certificateId);
+      return next;
+    });
+  };
+
+  const toggleAllCertificates = () => {
+    setSelectedCertIds(current => current.size === certRows.length ? new Set() : new Set(certRows.map(cert => cert.id)));
+  };
+
+  const downloadSelectedCertificates = async () => {
+    if (!selectedCertificates.length || bulkDownloading) return;
+    setBulkDownloading(true);
+    try {
+      await downloadCertificateBatch(selectedCertificates);
+      toast.success(`${selectedCertificates.length} certificate${selectedCertificates.length === 1 ? '' : 's'} downloaded`);
+    } catch {
+      toast.error('Failed to build the selected certificate PDF');
+    } finally {
+      setBulkDownloading(false);
+    }
+  };
 
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: ['cert-history', historyCertId],
@@ -170,6 +200,12 @@ export function CertificatesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Certificates</h2>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={toggleAllCertificates} disabled={!certRows.length} className="btn-secondary inline-flex items-center gap-2">
+            {selectedCertIds.size === certRows.length && certRows.length ? 'Clear selection' : 'Select all'}
+          </button>
+          <button type="button" onClick={downloadSelectedCertificates} disabled={!selectedCertificates.length || bulkDownloading} className="btn-secondary inline-flex items-center gap-2">
+            <Download size={16} /> {bulkDownloading ? `Building ${selectedCertificates.length}…` : `Download selected (${selectedCertificates.length})`}
+          </button>
           <Link to="/verify-certificate" className="btn-secondary inline-flex items-center gap-2">
             <ExternalLink size={16} /> Public Verification
           </Link>
@@ -186,8 +222,11 @@ export function CertificatesPage() {
               {mobileCerts.visibleItems.map((c: Certificate) => (
                 <div key={c.id} className="p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs text-gray-600">{c.cert_id}</span>
-                    <span className={`badge ${c.status === 'revoked' ? 'badge-red' : 'badge-green'}`}>{c.status || 'valid'}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <input type="checkbox" aria-label={`Select certificate ${c.cert_id}`} checked={selectedCertIds.has(c.id)} onChange={() => toggleCertificate(c.id)} className="h-4 w-4 shrink-0 accent-indigo-600" />
+                      <span className="font-mono text-xs text-gray-600">{c.cert_id}</span>
+                    </div>
+                    <span className={`badge shrink-0 ${c.status === 'revoked' ? 'badge-red' : 'badge-green'}`}>{c.status || 'valid'}</span>
                   </div>
                   <p className="font-semibold text-gray-900">{c.student_name} · <span className="text-xs font-normal text-gray-500">{c.event_name}</span></p>
                   <p className="text-xs font-mono text-gray-500">Code: {c.verification_code || '-'}</p>
@@ -215,19 +254,20 @@ export function CertificatesPage() {
 
             <div className="hidden md:block table-container border-0 rounded-none">
               <table className="table">
-                <thead><tr><th>Cert & Verification ID</th><th>Student</th><th>Event</th><th>Type</th><th>Status</th><th>Issued</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Select</th><th>Cert & Verification ID</th><th>Student</th><th>Event</th><th>Type</th><th>Status</th><th>Issued</th><th>Actions</th></tr></thead>
                 <VirtualTableBody
                   items={certRows}
-                  colSpan={7}
+                  colSpan={8}
                   rowHeight={64}
-                  emptyState={<tr><td colSpan={7} className="text-center py-8 text-gray-500">No certificates issued yet.</td></tr>}
+                  emptyState={<tr><td colSpan={8} className="text-center py-8 text-gray-500">No certificates issued yet.</td></tr>}
                   renderRow={(c: Certificate) => (
                     <tr key={c.id}>
+                      <td><input type="checkbox" aria-label={`Select certificate ${c.cert_id}`} checked={selectedCertIds.has(c.id)} onChange={() => toggleCertificate(c.id)} className="h-4 w-4 accent-indigo-600" /></td>
                       <td>
                         <div className="font-mono text-xs text-gray-700">{c.cert_id}</div>
                         <div className="font-mono text-[11px] text-indigo-600">{c.verification_code || '-'}</div>
                       </td>
-                      <td><div className="font-medium">{c.student_name}</div><div className="text-xs text-gray-500">Chest: {c.chest_number}</div></td>
+                      <td><div className="font-medium">{c.student_name}</div><div className="text-xs text-gray-500">Chest: {formatChestNumber(c.chest_number) || '-'}</div></td>
                       <td><div className="font-medium">{c.event_name}</div><div className="text-xs text-gray-500">{c.category_name}</div></td>
                       <td><span className="badge badge-indigo capitalize">{c.cert_type}</span></td>
                       <td>
