@@ -13,6 +13,18 @@ export const DIVISION_CATEGORIES = [
   'Track & Field Girls',
 ] as const;
 
+const TRACK_CATEGORY_TERMS = ['track', 'athletic'];
+
+// All event aggregates join categories as c.
+export const TRACK_CATEGORY_SQL = '(' + TRACK_CATEGORY_TERMS
+  .map((term) => `c.name ILIKE '%${term}%'`)
+  .join(' OR ') + ')';
+
+export function isTrackCategory(categoryName: string): boolean {
+  const name = categoryName.toLowerCase();
+  return TRACK_CATEGORY_TERMS.some((term) => name.includes(term));
+}
+
 export function getDepartmentSportCap(sport: string, fallback: number): number {
   return DEPARTMENT_SPORT_CAPS[sport.trim().toLowerCase()] ?? fallback;
 }
