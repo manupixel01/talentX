@@ -103,7 +103,7 @@ test('athletics individual limits and tutor-only department-scoped relay team ma
   const tutorCe = await createTutor('Tutor CE', 'relay_tut_ce', 'CE');
 
   const catsRes = await request('/categories', { token: admin });
-  const trackCat = catsRes.data.find((c) => c.name === 'Track & Field');
+  const trackCat = catsRes.data.find((c) => c.name === 'Track & Field Boys');
   assert.ok(trackCat);
 
   async function createEvent(name, groupSize = 1, maxParticipants = 50) {

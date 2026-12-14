@@ -105,7 +105,7 @@ test('event registration endpoints return complete student and relay/group team 
 
   const { rows: cats } = await pool.query('SELECT id, name FROM categories');
   const artsCat = cats.find((c) => c.name === 'Arts');
-  const trackCat = cats.find((c) => c.name === 'Track & Field');
+  const trackCat = cats.find((c) => c.name === 'Track & Field Boys');
   assert.ok(artsCat && trackCat);
 
   const indEv = await request('/events', {

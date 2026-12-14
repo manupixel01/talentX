@@ -99,7 +99,7 @@ function mapCategoryToType(categoryName: string): string {
   const lower = (categoryName || '').toLowerCase();
   if (lower.includes('art')) return 'arts';
   if (lower.includes('track')) return 'track';
-  if (lower.includes('sport')) return 'sports';
+  if (lower.includes('sport') || lower.includes('badminton')) return 'sports';
   return 'general';
 }
 

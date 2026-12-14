@@ -34,7 +34,7 @@ test('production bootstrap requires explicit credentials and creates no demo acc
   assert.equal(await prisma.tutor.count(), 0);
   assert.equal(await prisma.event.count(), 0);
   assert.equal(await prisma.eventRegistration.count(), 0);
-  assert.equal(await prisma.category.count(), 3);
+  assert.equal(await prisma.category.count(), 11);
   assert.equal(await prisma.admin.count(), 1);
 
   const academicYear = await prisma.systemSetting.findUnique({ where: { key: 'academic_year' } });

@@ -1,0 +1,192 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const bcrypt = require('bcryptjs');
+const { prepareTestDatabase } = require('./helpers/pg_setup.cjs');
+
+let server;
+let closeDB;
+let prisma;
+
+before(async () => {
+  await prepareTestDatabase('sports_divisions_rules');
+  const { app, dbReady } = require('../dist/index');
+  const db = require('../dist/db/database');
+  prisma = db.prisma;
+  closeDB = db.closeDB;
+  await dbReady;
+  await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+});
+
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  if (closeDB) await closeDB();
+});
+
+async function request(path, { method = 'GET', body, token } = {}) {
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const raw = await response.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { data = raw; }
+  return { status: response.status, data };
+}
+
+async function login(username, password) {
+  const result = await request('/auth/login', { method: 'POST', body: { username, password } });
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  return result.data.token;
+}
+
+test('department team caps, one active team per department/sport, and division-safe event registration', async () => {
+  const admin = await login('admin1', 'Admin@123');
+  const password = 'SportsRules@1234';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const students = [];
+  async function createStudent(prn, department = 'CHE', gender = 'male') {
+    const student = await prisma.student.create({
+      data: {
+        student_id: `SR-${prn}`,
+        prn,
+        name: `Student ${prn}`,
+        department_name: department,
+        semester: 2,
+        gender,
+        department: { connect: { code: department } },
+        user: { create: { username: prn, password_hash: passwordHash, role: 'student', is_active: true, approval_status: 'approved' } },
+      },
+      select: { id: true, prn: true, department_code: true, gender: true },
+    });
+    students.push(student);
+    return student;
+  }
+
+  const roster = [];
+  for (let i = 1; i <= 21; i++) roster.push(await createStudent(`SRTEAM${String(i).padStart(2, '0')}`));
+  const ceStudent = await createStudent('SRTEAMCE01', 'CE');
+  const girl = await createStudent('SRGIRL01', 'CHE', 'female');
+  const girl2 = await createStudent('SRGIRL02', 'CHE', 'female');
+  const girl3 = await createStudent('SRGIRL03', 'CHE', 'female');
+  const studentTokens = new Map();
+  async function studentToken(student) {
+    if (!studentTokens.has(student.prn)) studentTokens.set(student.prn, await login(student.prn, password));
+    return studentTokens.get(student.prn);
+  }
+
+  const sportCaps = [['Football', 18], ['Cricket', 16], ['Volleyball', 12]];
+  const teamIds = new Map();
+  for (const [index, [sport, cap]] of sportCaps.entries()) {
+    const created = await request('/teams', {
+      method: 'POST', token: admin,
+      body: { name: `CHE ${sport}`, sport, department_code: 'CHE', captain_prn: roster[0].prn, max_members: 50 },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal(created.data.max_members, cap, `${sport} must use its fixed roster cap`);
+    teamIds.set(sport, created.data.id);
+
+    const duplicate = await request('/teams', {
+      method: 'POST', token: admin,
+      body: { name: `Another CHE ${sport}`, sport, department_code: 'CHE', captain_prn: roster[index + 1].prn },
+    });
+    assert.equal(duplicate.status, 409, `${sport} must have one active team per department`);
+
+    for (let member = 1; member < cap; member++) {
+      const invited = await request(`/teams/${created.data.id}/invite`, { method: 'POST', token: admin, body: { prn: roster[member].prn } });
+      assert.equal(invited.status, 201, `${sport} invite ${member}: ${JSON.stringify(invited.data)}`);
+    }
+    const overflow = await request(`/teams/${created.data.id}/invite`, { method: 'POST', token: admin, body: { prn: roster[cap].prn } });
+    assert.equal(overflow.status, 409, `${sport} must reject an invitation beyond its cap`);
+  }
+
+  const footballTeamId = teamIds.get('Football');
+  const reduceBelowInvites = await request(`/teams/${footballTeamId}`, { method: 'PUT', token: admin, body: { max_members: 17 } });
+  assert.equal(reduceBelowInvites.status, 400, 'a team limit cannot be reduced below accepted plus invited players');
+  const accept = await request(`/teams/${footballTeamId}/respond`, {
+    method: 'POST', token: await studentToken(roster[1]), body: { action: 'accept' },
+  });
+  assert.equal(accept.status, 200, JSON.stringify(accept.data));
+  const crossDepartmentInvite = await request(`/teams/${footballTeamId}/invite`, { method: 'POST', token: admin, body: { prn: ceStudent.prn } });
+  assert.equal(crossDepartmentInvite.status, 403);
+  const ceTeam = await request('/teams', {
+    method: 'POST', token: admin,
+    body: { name: 'CE Football', sport: 'Football', department_code: 'CE', captain_prn: ceStudent.prn },
+  });
+  assert.equal(ceTeam.status, 201, 'the one-team limit is scoped to each department');
+
+  const categoriesRes = await request('/categories', { token: admin });
+  assert.equal(categoriesRes.status, 200);
+  const categories = Object.fromEntries(categoriesRes.data.map((category) => [category.name, category]));
+  for (const name of [
+    'Badminton Boys Singles', 'Badminton Girls Singles', 'Badminton Boys Doubles', 'Badminton Girls Doubles',
+    'Track & Field Boys', 'Track & Field Girls',
+  ]) assert.ok(categories[name], `Missing category: ${name}`);
+
+  async function createEvent(name, categoryName, groupSize = 1, allowedDepartments) {
+    return request('/events', {
+      method: 'POST', token: admin,
+      body: { name, category_id: categories[categoryName].id, group_size: groupSize, allowed_departments: allowedDepartments, status: 'upcoming' },
+    });
+  }
+  assert.equal((await createEvent('Badminton singles size mismatch', 'Badminton Boys Singles', 2)).status, 400);
+  assert.equal((await createEvent('Badminton doubles size mismatch', 'Badminton Girls Doubles', 1)).status, 400);
+  const boys100m = await createEvent('100m Sprint', 'Track & Field Boys');
+  const girls100m = await createEvent('100m Sprint', 'Track & Field Girls');
+  assert.equal(boys100m.status, 201);
+  assert.equal(girls100m.status, 201);
+  const girlsJump = await createEvent('Long Jump', 'Track & Field Girls');
+  const boysThrow = await createEvent('Shot Put', 'Track & Field Boys');
+  assert.equal(girlsJump.status, 201);
+  assert.equal(boysThrow.status, 201);
+
+  const girlsTrackRelay = await createEvent('4x100m Relay', 'Track & Field Girls', 4);
+  assert.equal(girlsTrackRelay.status, 201);
+  const tutor = await request('/tutors', { method: 'POST', token: admin, body: { name: 'Sports Rules Tutor', username: 'sr_tutor', department_code: 'CHE' } });
+  assert.equal(tutor.status, 201, JSON.stringify(tutor.data));
+  const tutorToken = await login('sr_tutor', tutor.data.temporary_password);
+  await request('/auth/change-password', { method: 'POST', token: tutorToken, body: { currentPassword: tutor.data.temporary_password, newPassword: 'SportsTutor@1234' } });
+  const wrongGenderRelay = await request(`/relay/events/${girlsTrackRelay.data.id}/teams`, {
+    method: 'POST', token: tutorToken, body: { studentIds: [roster[1].id, roster[2].id, roster[3].id, roster[4].id] },
+  });
+  assert.equal(wrongGenderRelay.status, 400);
+
+  const boysToken = await studentToken(roster[10]);
+  const girlsToken = await studentToken(girl);
+  assert.equal((await request(`/registrations/event/${boys100m.data.id}`, { method: 'POST', token: girlsToken })).status, 400);
+  assert.equal((await request(`/registrations/event/${girls100m.data.id}`, { method: 'POST', token: boysToken })).status, 400);
+  assert.equal((await request(`/registrations/event/${boys100m.data.id}`, { method: 'POST', token: boysToken })).status, 201);
+  assert.equal((await request(`/registrations/event/${boys100m.data.id}`, { method: 'POST', token: boysToken })).status, 409);
+  assert.equal((await request(`/registrations/event/${girlsJump.data.id}`, { method: 'POST', token: girlsToken })).status, 201);
+  assert.equal((await request(`/registrations/event/${boysThrow.data.id}`, { method: 'POST', token: girlsToken })).status, 400);
+
+  const restricted = await createEvent('CE only Sprint', 'Track & Field Boys', 1, ['CE']);
+  assert.equal(restricted.status, 201);
+  assert.equal((await request(`/registrations/event/${restricted.data.id}`, { method: 'POST', token: boysToken })).status, 400);
+
+  const boysDoubles = await createEvent('Doubles', 'Badminton Boys Doubles', 2);
+  assert.equal(boysDoubles.status, 201);
+  const mixedTeam = await request(`/group-registrations/event/${boysDoubles.data.id}`, {
+    method: 'POST', token: boysToken, body: { prns: [girl2.prn], team_name: 'Wrong Gender Pair' },
+  });
+  assert.equal(mixedTeam.status, 400);
+  const boysPair = await request(`/group-registrations/event/${boysDoubles.data.id}`, {
+    method: 'POST', token: boysToken, body: { prns: [roster[11].prn], team_name: 'Boys Pair' },
+  });
+  assert.equal(boysPair.status, 201, JSON.stringify(boysPair.data));
+
+  const boysSingles = await createEvent('Singles ranking event', 'Badminton Boys Singles');
+  const girlsSingles = await createEvent('Singles ranking event', 'Badminton Girls Singles');
+  assert.equal(boysSingles.status, 201);
+  assert.equal(girlsSingles.status, 201);
+  await prisma.result.create({ data: { event_id: boysSingles.data.id, student_id: roster[10].id, final_score: 90, position: 1, points_awarded: 7, finalized: true } });
+  await prisma.result.create({ data: { event_id: girlsSingles.data.id, student_id: girl3.id, final_score: 95, position: 1, points_awarded: 9, finalized: true } });
+  const boysRanks = await request(`/points?category_id=${categories['Badminton Boys Singles'].id}`, { token: admin });
+  const girlsRanks = await request(`/points?category_id=${categories['Badminton Girls Singles'].id}`, { token: admin });
+  assert.equal(boysRanks.status, 200);
+  assert.equal(girlsRanks.status, 200);
+  assert.equal(boysRanks.data.find((row) => row.student_id === roster[10].id).total_points, 7);
+  assert.equal(girlsRanks.data.find((row) => row.student_id === girl3.id).total_points, 9);
+  assert.equal(boysRanks.data.find((row) => row.student_id === girl3.id).total_points, 0);
+  assert.equal(girlsRanks.data.find((row) => row.student_id === roster[10].id).total_points, 0);
+});

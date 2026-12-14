@@ -40,6 +40,10 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
   } : defaultForm);
 
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: async () => (await api.get('/categories')).data as Category[] });
+  const selectedCategory = categories?.find(category => String(category.id) === form.category_id);
+  const badmintonEntrySize = selectedCategory?.name.startsWith('Badminton ')
+    ? (selectedCategory.name.endsWith(' Doubles') ? 2 : selectedCategory.name.endsWith(' Singles') ? 1 : null)
+    : null;
   useDialogA11y(true, onClose);
 
   const f = (key: keyof EventForm) => ({ value: form[key] as string, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value }) });
@@ -67,14 +71,23 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
         <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label className="form-label">Event Name *</label><input className="form-input" {...f('name')} placeholder="e.g. 100m Sprint Boys" /></div>
           <div><label className="form-label">Category *</label>
-            <select className="form-input" {...f('category_id')}>
+            <select className="form-input" value={form.category_id} onChange={e => {
+              const nextCategory = categories?.find(category => String(category.id) === e.target.value);
+              const isBadminton = nextCategory?.name.startsWith('Badminton ');
+              const entrySize = isBadminton
+                ? (nextCategory!.name.endsWith(' Doubles') ? 2 : nextCategory!.name.endsWith(' Singles') ? 1 : null)
+                : null;
+              setForm(current => ({ ...current, category_id: e.target.value, ...(entrySize ? { group_size: String(entrySize) } : {}) }));
+            }}>
               <option value="">-- Select --</option>
-              {categories?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {categories?.filter(c => c.name !== 'Track & Field' || existing?.category_id === c.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div><label className="form-label">Group Size</label>
-            <input type="number" min={1} max={20} className="form-input" {...f('group_size')} />
-            <p className="text-xs text-gray-400 mt-1">Set to 1 for individual events, 2+ for group events</p>
+            <input type="number" min={1} max={20} className="form-input" {...f('group_size')} disabled={badmintonEntrySize !== null} />
+            <p className="text-xs text-gray-500 mt-1">
+              {badmintonEntrySize ? `This category requires ${badmintonEntrySize} player${badmintonEntrySize === 1 ? '' : 's'} per entry.` : selectedCategory?.name.startsWith('Track & Field') ? 'Each Track & Field event is saved under its Boys or Girls division category.' : 'Set to 1 for individual events, 2+ for group events.'}
+            </p>
           </div>
           <div><label className="form-label">Date</label><input type="date" className="form-input" {...f('date')} /></div>
           <div><label className="form-label">Time</label><input type="time" className="form-input" {...f('time')} /></div>
@@ -181,6 +194,7 @@ const EventCard = React.memo(function EventCard({
       </div>
       <h3 className="text-lg font-bold mb-2">{e.name}</h3>
       <div className="space-y-2 mb-6 flex-1">
+        {e.allowed_departments?.length ? <div className="text-xs text-gray-500">Eligible departments: {e.allowed_departments.join(', ')}</div> : null}
         <div className="flex items-center gap-2 text-sm text-gray-600"><MapPin size={14} />{e.venue || 'TBA'}</div>
         <div className="flex items-center gap-2 text-sm text-gray-600"><Users size={14} />{e.participant_count || 0} / {e.max_participants} Participants</div>
         <div className="text-sm text-gray-600 font-medium">{e.date ? formatDateTime(e.date + 'T' + (e.time || '00:00')) : 'Date TBD'}</div>

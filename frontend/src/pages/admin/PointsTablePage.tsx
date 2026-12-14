@@ -10,10 +10,16 @@ import { useProgressiveList } from '../../hooks/useProgressiveList';
 
 export function PointsTablePage() {
   const [department, setDepartment] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+
+  const { data: categoryOptions } = useQuery({
+    queryKey: ['points-category-options'],
+    queryFn: async () => (await api.get('/points/departments/filters')).data.categories as { id: number; name: string }[],
+  });
 
   const { data: points, isLoading, isError, refetch } = useQuery({
-    queryKey: ['points', department],
-    queryFn: async () => (await api.get('/points', { params: department ? { department_code: department } : undefined })).data as PointsEntry[]
+    queryKey: ['points', department, categoryId],
+    queryFn: async () => (await api.get('/points', { params: { ...(department ? { department_code: department } : {}), ...(categoryId ? { category_id: categoryId } : {}) } })).data as PointsEntry[]
   });
 
   const rows = useMemo(() => points || [], [points]);
@@ -43,6 +49,11 @@ export function PointsTablePage() {
             <option value="ELE">ELE</option>
             <option value="EEE">EEE</option>
             <option value="IE">IE</option>
+          </select>
+          <label htmlFor="points-category-filter" className="sr-only">Filter by sport or division</label>
+          <select id="points-category-filter" aria-label="Filter by sport or division" value={categoryId} onChange={e => setCategoryId(e.target.value)} className="form-input w-auto max-w-full">
+            <option value="">All Events</option>
+            {categoryOptions?.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
           </select>
           <button
             type="button"

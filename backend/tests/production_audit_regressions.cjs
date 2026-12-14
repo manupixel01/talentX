@@ -91,7 +91,7 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
   const judge2Id = j2Create.data.id;
 
   // Create Track & Field relay event (group_size = 4)
-  const { rows: tfCats } = await pool.query("SELECT id FROM categories WHERE name = 'Track & Field' LIMIT 1");
+  const { rows: tfCats } = await pool.query("SELECT id FROM categories WHERE name = 'Track & Field Boys' LIMIT 1");
   const tfCatId = tfCats[0].id;
   const relayEvRes = await request('/events', {
     method: 'POST',
@@ -122,6 +122,7 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
         admission_number: `AUDADM${i}`,
         class_course: 'CHE',
         semester: 1,
+        gender: 'male',
         username: `aud_rel_stu_${i}`,
       },
     });

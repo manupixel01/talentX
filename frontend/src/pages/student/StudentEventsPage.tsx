@@ -141,6 +141,9 @@ export function StudentEventsPage() {
                 {e.allowed_semesters && e.allowed_semesters.length > 0 && (
                   <p>🎓 Semesters: {e.allowed_semesters.join(', ')}</p>
                 )}
+                {e.allowed_departments && e.allowed_departments.length > 0 && (
+                  <p>🏫 Eligible departments: {e.allowed_departments.join(', ')}</p>
+                )}
                 <p className={`font-medium ${isFull ? 'text-red-500' : 'text-gray-600'}`}>
                   👥 {e.participant_count || 0} / {e.max_participants} spots{isFull ? ' — Full' : ' available'}
                 </p>

@@ -98,7 +98,9 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
   const artsCat = catsRes.data.find((c) => c.name === 'Arts');
   const sportsCat = catsRes.data.find((c) => c.name === 'Sports');
   const trackCat = catsRes.data.find((c) => c.name === 'Track & Field');
-  assert.ok(artsCat && sportsCat && trackCat);
+  const trackBoysCat = catsRes.data.find((c) => c.name === 'Track & Field Boys');
+  const athleticsBoysCat = catsRes.data.find((c) => c.name === 'Athletics Boys');
+  assert.ok(artsCat && sportsCat && trackCat && trackBoysCat && athleticsBoysCat);
 
   // Also test an explicit "Athletics" category works alongside "Track & Field"
   const athleticsCatCreate = await request('/categories', {
@@ -107,7 +109,7 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
     body: { name: 'Athletics' },
   });
   assert.equal(athleticsCatCreate.status, 201);
-  const athleticsCatId = athleticsCatCreate.data.id;
+  const athleticsCatId = athleticsBoysCat.id;
 
   async function createEvent(name, categoryId, groupSize = 1, maxParticipants = 50) {
     const res = await request('/events', {
@@ -135,10 +137,10 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
   for (let i = 1; i <= 4; i++) {
     artsGrpIds.push(await createEvent(`Arts Grp Limit ${i}`, artsCat.id, 2));
   }
-  const athTrack1 = await createEvent('Ath Track Solo 1', trackCat.id, 1);
-  const athTrack2 = await createEvent('Ath Track Solo 2', trackCat.id, 1);
-  const athTrack3 = await createEvent('Ath Track Solo 3', trackCat.id, 1);
-  const athRelay = await createEvent('Ath Track Relay', trackCat.id, 2);
+  const athTrack1 = await createEvent('Ath Track Solo 1', trackBoysCat.id, 1);
+  const athTrack2 = await createEvent('Ath Track Solo 2', trackBoysCat.id, 1);
+  const athTrack3 = await createEvent('Ath Track Solo 3', trackBoysCat.id, 1);
+  const athRelay = await createEvent('Ath Track Relay', trackBoysCat.id, 2);
   const athCustom4 = await createEvent('Ath Custom Solo 4', athleticsCatId, 1);
   const sportsEv1 = await createEvent('Sports Game 1', sportsCat.id, 1);
 
@@ -330,7 +332,7 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
   assert.equal(editToArts.status, 409);
 
   // Cancelling an event releases students' slots; re-activating it cannot bypass limits
-  const tempAthEv = await createEvent('Temp Ath Event', trackCat.id, 1);
+  const tempAthEv = await createEvent('Temp Ath Event', trackBoysCat.id, 1);
   assert.equal((await request(`/registrations/event/${tempAthEv}`, { method: 'POST', token: stuC.token })).status, 201);
   assert.equal((await request(`/registrations/event/${athTrack1}`, { method: 'POST', token: stuC.token })).status, 201);
   assert.equal((await request(`/registrations/event/${athTrack2}`, { method: 'POST', token: stuC.token })).status, 201);
@@ -386,7 +388,7 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
   // Note: stuH already has 2 group Arts events (from 9c), which must NOT affect Athletics limit!
   const concAthEvents = [];
   for (let i = 1; i <= 6; i++) {
-    concAthEvents.push(await createEvent(`Conc Ath ${i}`, i % 2 === 0 ? athleticsCatId : trackCat.id, 1));
+    concAthEvents.push(await createEvent(`Conc Ath ${i}`, i % 2 === 0 ? athleticsCatId : trackBoysCat.id, 1));
   }
   const concAthResults = await Promise.all(
     concAthEvents.map((eid) => request(`/registrations/event/${eid}`, { method: 'POST', token: stuH.token }))

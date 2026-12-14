@@ -5,6 +5,7 @@ import { logAction } from '../middleware/audit';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import { createNotification, getStudentUserId, getTeamMemberUserIds, notifyUsers } from '../lib/notifications';
 import { getCached, setCached, invalidateCachePrefix } from '../lib/cache';
+import { getDepartmentSportCap } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -299,7 +300,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
 
   try {
     const settings = await getTeamSettings();
-    const maxMembers =
+    const requestedMaxMembers =
       max_members !== undefined
         ? Math.max(2, Math.min(50, parseInt(String(max_members), 10) || settings.defaultMaxMembers))
         : settings.defaultMaxMembers;
@@ -358,6 +359,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
 
     const cleanSport = sport.trim();
     const cleanName = name.trim();
+    const maxMembers = Math.min(requestedMaxMembers, getDepartmentSportCap(cleanSport, requestedMaxMembers));
 
     const txOutcome = await prisma.$transaction(async (tx) => {
       const conflictRows: Array<{ name: string }> = await tx.$queryRaw`
@@ -429,7 +431,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
     res.status(201).json(await hydrateTeam(teamRows[0]));
   } catch (e: any) {
     if (isUniqueViolation(e)) {
-      return res.status(409).json({ error: 'A team with this name already exists for that department and sport' });
+      return res.status(409).json({ error: 'Only one active team is allowed for each department and sport' });
     }
     res.status(500).json({ error: e.message });
   }
@@ -444,16 +446,18 @@ router.put('/:id', authenticateToken, async (req: any, res) => {
     if (!(await canManageTeam(req.user, team))) return res.status(403).json({ error: 'Forbidden' });
 
     const { name, max_members, allow_member_leave, status, captain_prn } = req.body || {};
-    const acceptedCount = await prisma.sportsTeamMember.count({ where: { team_id: team.id, status: 'accepted' } });
+    const occupiedCount = await prisma.sportsTeamMember.count({ where: { team_id: team.id, status: { in: ['accepted', 'pending'] } } });
 
-    let nextMax = team.max_members;
+    let nextMax = Math.min(team.max_members, getDepartmentSportCap(team.sport, team.max_members));
     if (max_members !== undefined) {
       const parsed = parseInt(String(max_members), 10);
       if (isNaN(parsed) || parsed < 2 || parsed > 50) return res.status(400).json({ error: 'Team size limit must be between 2 and 50' });
-      if (parsed < acceptedCount) {
-        return res.status(400).json({ error: `Team size limit cannot be below current accepted member count (${acceptedCount})` });
+      const sportCap = getDepartmentSportCap(team.sport, 50);
+      if (parsed > sportCap) return res.status(400).json({ error: `${team.sport} teams are limited to ${sportCap} players` });
+      if (parsed < occupiedCount) {
+        return res.status(400).json({ error: `Team size limit cannot be below current accepted and invited member count (${occupiedCount})` });
       }
-      nextMax = parsed;
+      nextMax = Math.min(parsed, sportCap);
     }
 
     let nextCaptainId = team.captain_student_id;
@@ -607,11 +611,6 @@ router.post('/:id/invite', authenticateToken, async (req: any, res) => {
       });
     }
 
-    const acceptedCount = await prisma.sportsTeamMember.count({ where: { team_id: team.id, status: 'accepted' } });
-    if (acceptedCount >= team.max_members) {
-      return res.status(409).json({ error: `Team has reached its maximum size limit (${team.max_members})` });
-    }
-
     const existingInThisTeam = await prisma.sportsTeamMember.findUnique({
       where: { team_id_student_id: { team_id: team.id, student_id: student.id } },
     });
@@ -635,16 +634,32 @@ router.post('/:id/invite', authenticateToken, async (req: any, res) => {
       return res.status(409).json({ error: `${student.name} is already a member of ${team.sport} team "${otherRows[0].name}"` });
     }
 
-    if (existingInThisTeam) {
-      await prisma.sportsTeamMember.update({
-        where: { id: existingInThisTeam.id },
-        data: { status: 'pending', role: 'member', invited_by: req.user.id, invited_at: new Date(), responded_at: null },
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM sports_teams WHERE id = ${team.id} FOR UPDATE`;
+      const occupied = await tx.sportsTeamMember.count({
+        where: { team_id: team.id, status: { in: ['accepted', 'pending'] } },
       });
-    } else {
-      await prisma.sportsTeamMember.create({
-        data: { team_id: team.id, student_id: student.id, role: 'member', status: 'pending', invited_by: req.user.id },
+      const effectiveMax = Math.min(team.max_members, getDepartmentSportCap(team.sport, team.max_members));
+      if (occupied >= effectiveMax) {
+        throw Object.assign(new Error(`Team has reached its maximum size limit (${effectiveMax})`), { statusCode: 409 });
+      }
+      const current = await tx.sportsTeamMember.findUnique({
+        where: { team_id_student_id: { team_id: team.id, student_id: student.id } },
       });
-    }
+      if (current?.status === 'accepted' || current?.status === 'pending') {
+        throw Object.assign(new Error(current.status === 'accepted' ? 'Student is already a member of this team' : 'An invitation is already pending for this student'), { statusCode: 409 });
+      }
+      if (current) {
+        await tx.sportsTeamMember.update({
+          where: { id: current.id },
+          data: { status: 'pending', role: 'member', invited_by: req.user.id, invited_at: new Date(), responded_at: null },
+        });
+      } else {
+        await tx.sportsTeamMember.create({
+          data: { team_id: team.id, student_id: student.id, role: 'member', status: 'pending', invited_by: req.user.id },
+        });
+      }
+    });
 
     await createNotification({
       userId: student.user_id,
@@ -659,7 +674,7 @@ router.post('/:id/invite', authenticateToken, async (req: any, res) => {
     await logAction(req.user.id, 'INVITE', 'sports_team_members', `${team.id}-${student.id}`, `Invited PRN ${student.prn} to team ${team.name}`);
     res.status(201).json({ success: true, message: `Invitation sent to ${student.name}` });
   } catch (e: any) {
-    res.status(500).json({ error: e.message });
+    res.status(e.statusCode || (isUniqueViolation(e) ? 409 : 500)).json({ error: e.message });
   }
 });
 
@@ -694,8 +709,9 @@ router.post('/:id/respond', authenticateToken, requireStudent, async (req: any, 
         if (me.department_code !== team.department_code) {
           throw Object.assign(new Error('Your department does not match this team'), { statusCode: 403 });
         }
-        const acceptedCount = await tx.sportsTeamMember.count({ where: { team_id: team.id, status: 'accepted' } });
-        if (acceptedCount >= team.max_members) {
+        const acceptedCount = await tx.sportsTeamMember.count({ where: { team_id: team.id, status: { in: ['accepted', 'pending'] } } });
+        const effectiveMax = Math.min(team.max_members, getDepartmentSportCap(team.sport, team.max_members));
+        if (acceptedCount > effectiveMax) {
           throw Object.assign(new Error('This team is already full'), { statusCode: 409 });
         }
         const conflicts: Array<{ name: string }> = await tx.$queryRaw`

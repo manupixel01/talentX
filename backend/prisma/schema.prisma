@@ -474,7 +474,6 @@ model SportsTeam {
   matches_as_b       TournamentMatch[]  @relation("MatchTeamB")
   matches_won        TournamentMatch[]  @relation("MatchWinner")
 
-  @@unique([department_code, sport, name])
   @@index([department_code, sport, status], map: "idx_teams_dept_sport")
   @@map("sports_teams")
 }

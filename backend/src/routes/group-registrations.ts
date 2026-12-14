@@ -4,6 +4,7 @@ import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } 
 import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
+import { getEventGender } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -82,12 +83,11 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
       if (existingTeam) return res.status(400).json({ error: 'This team name is already taken for this event' });
     }
 
-    const hasBoys = /\bboys\b/i.test(event.name);
-    const hasGirls = /\bgirls\b/i.test(event.name);
-    if (hasBoys && !hasGirls && leader.gender !== 'male') {
+    const requiredGender = getEventGender(event.category?.name, event.name);
+    if (requiredGender === 'male' && leader.gender !== 'male') {
       return res.status(400).json({ error: 'This event is restricted to boys' });
     }
-    if (hasGirls && !hasBoys && leader.gender !== 'female') {
+    if (requiredGender === 'female' && leader.gender !== 'female') {
       return res.status(400).json({ error: 'This event is restricted to girls' });
     }
 
@@ -117,10 +117,10 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
         return res.status(400).json({ error: `No active approved student found with PRN: ${prn}` });
       }
       if (s.id === leader.id) return res.status(400).json({ error: 'You cannot invite yourself' });
-      if (hasBoys && !hasGirls && s.gender !== 'male') {
+      if (requiredGender === 'male' && s.gender !== 'male') {
         return res.status(400).json({ error: `This event is restricted to boys (${s.name} is not eligible)` });
       }
-      if (hasGirls && !hasBoys && s.gender !== 'female') {
+      if (requiredGender === 'female' && s.gender !== 'female') {
         return res.status(400).json({ error: `This event is restricted to girls (${s.name} is not eligible)` });
       }
 

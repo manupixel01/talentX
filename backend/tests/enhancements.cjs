@@ -40,6 +40,8 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   }
 
   const admin = await login('admin1', 'Admin@123');
+  const badmintonCat = await pool.query("SELECT id FROM categories WHERE name = 'Badminton Boys Singles' LIMIT 1");
+  assert.ok(badmintonCat.rows[0]);
   const sa = await login('superadmin', 'Admin@123');
   const judge1 = await login('judge1', 'Judge@123');
   await pool.query("UPDATE judges SET email='j1@test.local', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
@@ -154,7 +156,7 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   const artsEvId = artsEv.data.id;
 
   const sportsEv = await request('/events', 'POST', {
-    name: 'Badminton Singles', category_id: 2, date: '2026-12-22', time: '09:00', venue: 'Indoor Court',
+    name: 'Badminton Singles', category_id: badmintonCat.rows[0].id, date: '2026-12-22', time: '09:00', venue: 'Indoor Court', group_size: 1,
     academic_year: '2026-2027', first_place_points: 8, second_place_points: 5,
   }, admin);
   assert.equal(sportsEv.status, 201);

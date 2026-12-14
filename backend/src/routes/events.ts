@@ -5,6 +5,7 @@ import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, classifyEventBucket } from '../lib/participationLimits';
+import { getEventGender, validateSportEventDivision } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -129,10 +130,8 @@ router.get('/', authenticateToken, async (req: any, res) => {
       });
       if (student) {
         finalEvents = finalEvents.filter((e) => {
-          const hasBoys = /\bboys\b/i.test(e.name);
-          const hasGirls = /\bgirls\b/i.test(e.name);
-          if (hasBoys && !hasGirls && student.gender !== 'male') return false;
-          if (hasGirls && !hasBoys && student.gender !== 'female') return false;
+          const requiredGender = getEventGender(e.category_name, e.name);
+          if (requiredGender && student.gender !== requiredGender) return false;
           return true;
         });
 
@@ -275,8 +274,10 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
   }
 
   try {
-    const category = await prisma.category.findFirst({ where: { id: catIdNum, is_active: true }, select: { id: true } });
+    const category = await prisma.category.findFirst({ where: { id: catIdNum, is_active: true }, select: { id: true, name: true } });
     if (!category) return res.status(400).json({ error: 'Selected category does not exist or is inactive' });
+    const divisionError = validateSportEventDivision(category.name, grpSizeNum, String(name));
+    if (divisionError) return res.status(400).json({ error: divisionError });
 
     const yearRow = await prisma.systemSetting.findUnique({ where: { key: 'academic_year' }, select: { value: true } });
     const created = await prisma.event.create({
@@ -372,13 +373,16 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: any, res) => {
         if (nextCategoryId !== existing.category_id && !cat) {
           return { errorStatus: 400 as const, error: 'Selected category does not exist or is inactive' };
         }
-
         const nextStatus = status ?? existing.status;
         if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(nextStatus)) {
           return { errorStatus: 400 as const, error: 'Invalid event status' };
         }
 
         const nextName = name !== undefined ? String(name).trim() || existing.name : existing.name;
+        const divisionError = nextCategoryId !== existing.category_id || cat?.name !== 'Track & Field'
+          ? validateSportEventDivision(cat?.name, nextGroupSize, nextName)
+          : null;
+        if (divisionError) return { errorStatus: 400 as const, error: divisionError };
         const affectsParticipationBucket =
           nextName !== existing.name ||
           nextCategoryId !== existing.category_id ||

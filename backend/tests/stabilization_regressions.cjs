@@ -252,11 +252,11 @@ test('certificate RBAC isolation, registration deadline/no-duplicate-group rows,
   assert.equal(storedNotifs.length, 1);
   assert.equal(storedNotifs[0].link, null);
 
-  // Concurrent team invite acceptance must respect max_members = 2 (1 captain + 1 slot left)
+  // Pending invitations reserve roster spots, so invite both available places before either accepts.
   const teamRes = await rawRequest('/teams', {
     method: 'POST',
     token: stuAToken,
-    body: { name: 'Che Cap Two', sport: 'Table Tennis', max_members: 2 },
+    body: { name: 'Che Cap Two', sport: 'Table Tennis', max_members: 3 },
   });
   assert.equal(teamRes.status, 201);
   const teamId = teamRes.data.id;
@@ -268,7 +268,7 @@ test('certificate RBAC isolation, registration deadline/no-duplicate-group rows,
     rawRequest(`/teams/${teamId}/respond`, { method: 'POST', token: stuCToken, body: { action: 'accept' } }),
   ]);
   const statuses = [accB.status, accC.status].sort((a, b) => a - b);
-  assert.deepEqual(statuses, [200, 409]);
+  assert.deepEqual(statuses, [200, 200]);
 
   // Cancelled tournament blocks result submission + downstream knockout edit guard
   const stuMe = await rawRequest('/students', {

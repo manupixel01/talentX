@@ -72,6 +72,14 @@ export async function seed(): Promise<void> {
         { name: 'Arts', color: '#8B5CF6', icon: 'palette' },
         { name: 'Sports', color: '#10B981', icon: 'trophy' },
         { name: 'Track & Field', color: '#F59E0B', icon: 'zap' },
+        { name: 'Badminton Boys Singles', description: 'Badminton · Boys Singles · 1 player per entry', color: '#10B981', icon: 'trophy' },
+        { name: 'Badminton Girls Singles', description: 'Badminton · Girls Singles · 1 player per entry', color: '#EC4899', icon: 'trophy' },
+        { name: 'Badminton Boys Doubles', description: 'Badminton · Boys Doubles · 2 players per entry', color: '#059669', icon: 'users' },
+        { name: 'Badminton Girls Doubles', description: 'Badminton · Girls Doubles · 2 players per entry', color: '#DB2777', icon: 'users' },
+        { name: 'Track & Field Boys', description: 'Track & Field · Boys division', color: '#2563EB', icon: 'activity' },
+        { name: 'Track & Field Girls', description: 'Track & Field · Girls division', color: '#7C3AED', icon: 'activity' },
+        { name: 'Athletics Boys', description: 'Athletics · Boys division', color: '#2563EB', icon: 'activity' },
+        { name: 'Athletics Girls', description: 'Athletics · Girls division', color: '#7C3AED', icon: 'activity' },
       ];
       for (const category of categories) {
         await tx.category.upsert({
@@ -147,6 +155,19 @@ export async function seed(): Promise<void> {
     const cArts = await tx.category.create({ data: { name: 'Arts', color: '#8B5CF6', icon: 'palette' } });
     const cSports = await tx.category.create({ data: { name: 'Sports', color: '#10B981', icon: 'trophy' } });
     const cTrack = await tx.category.create({ data: { name: 'Track & Field', color: '#F59E0B', icon: 'zap' } });
+    const divisionCategories = [
+      { name: 'Badminton Boys Singles', description: 'Badminton · Boys Singles · 1 player per entry', color: '#10B981', icon: 'trophy' },
+      { name: 'Badminton Girls Singles', description: 'Badminton · Girls Singles · 1 player per entry', color: '#EC4899', icon: 'trophy' },
+      { name: 'Badminton Boys Doubles', description: 'Badminton · Boys Doubles · 2 players per entry', color: '#059669', icon: 'users' },
+      { name: 'Badminton Girls Doubles', description: 'Badminton · Girls Doubles · 2 players per entry', color: '#DB2777', icon: 'users' },
+      { name: 'Track & Field Boys', description: 'Track & Field · Boys division', color: '#2563EB', icon: 'activity' },
+      { name: 'Track & Field Girls', description: 'Track & Field · Girls division', color: '#7C3AED', icon: 'activity' },
+      { name: 'Athletics Boys', description: 'Athletics · Boys division', color: '#2563EB', icon: 'activity' },
+      { name: 'Athletics Girls', description: 'Athletics · Girls division', color: '#7C3AED', icon: 'activity' },
+    ];
+    for (const category of divisionCategories) {
+      await tx.category.upsert({ where: { name: category.name }, update: {}, create: category });
+    }
 
     // Events
     const eventDate = new Date(Date.now() + 7 * 86400000);

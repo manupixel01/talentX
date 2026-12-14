@@ -6,6 +6,7 @@ import { logAction } from '../middleware/audit';
 import { createNotification, getStudentUserId } from '../lib/notifications';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
+import { getEventGender } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -223,10 +224,10 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
           return { errorStatus: 400, error: 'Registration deadline for this event has passed' };
         }
 
-        const hasBoys = /\bboys\b/i.test(event.name);
-        const hasGirls = /\bgirls\b/i.test(event.name);
-        if (hasBoys && !hasGirls && student.gender !== 'male') return { errorStatus: 400, error: 'This event is restricted to boys' };
-        if (hasGirls && !hasBoys && student.gender !== 'female') return { errorStatus: 400, error: 'This event is restricted to girls' };
+        const requiredGender = getEventGender(event.category_name, event.name);
+        if (requiredGender && student.gender !== requiredGender) {
+          return { errorStatus: 400, error: requiredGender === 'male' ? 'This event is restricted to boys' : 'This event is restricted to girls' };
+        }
 
         if (event.allowed_semesters) {
           try {
@@ -467,6 +468,11 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
           }
           if (!ev.is_active || ev.status === 'cancelled') {
             return { errorStatus: 400, error: 'Event is not active' };
+          }
+          const participant = await tx.student.findUnique({ where: { id: studentId }, select: { gender: true } });
+          const requiredGender = getEventGender(ev.category_name, ev.name);
+          if (requiredGender && participant?.gender !== requiredGender) {
+            return { errorStatus: 400, error: requiredGender === 'male' ? 'This event is restricted to boys' : 'This event is restricted to girls' };
           }
           const activeCount = await tx.eventRegistration.count({
             where: { event_id: eventId, status: { notIn: ['withdrawn', 'cancelled'] } },

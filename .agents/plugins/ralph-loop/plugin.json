@@ -1,0 +1,12 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "ralph-loop",
+  "displayName": "Ralph Loop (Antigravity Native)",
+  "version": "1.0.0",
+  "description": "Controlled autonomous iteration loop for Antigravity with task tracking, inter-iteration test verification, iteration caps, and human-approval gates.",
+  "suggestedPrompts": [
+    "Start a Ralph Loop to complete pending tasks with max 5 iterations and npm test verification",
+    "Check current Ralph Loop task progress and iteration status",
+    "Cancel the active Ralph Loop"
+  ]
+}

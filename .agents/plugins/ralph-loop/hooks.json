@@ -1,0 +1,11 @@
+{
+  "ralph-loop-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/ralph-stop-hook.mjs",
+        "timeout": 30
+      }
+    ]
+  }
+}

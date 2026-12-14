@@ -5,6 +5,7 @@ import { authenticateToken } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { getRelayTeamSize, isRelayEvent, lockStudents } from '../lib/participationLimits';
+import { getEventGender } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -85,7 +86,7 @@ function parseJsonArray<T = any>(raw: string | null | undefined): T[] {
 }
 
 function checkStudentEventEligibility(
-  event: { name: string; allowed_semesters: string | null; allowed_departments: string | null },
+  event: { name: string; category_name?: string; allowed_semesters: string | null; allowed_departments: string | null },
   student: { name: string; gender: string | null; semester: number; department_code: string | null },
   tutorDeptCode: string
 ): string | null {
@@ -96,12 +97,11 @@ function checkStudentEventEligibility(
   if (allowedDepts.length > 0 && !allowedDepts.includes(tutorDeptCode)) {
     return `Your department (${tutorDeptCode}) is not eligible for this event`;
   }
-  const hasBoys = /\bboys\b/i.test(event.name);
-  const hasGirls = /\bgirls\b/i.test(event.name);
-  if (hasBoys && !hasGirls && student.gender !== 'male') {
+  const requiredGender = getEventGender(event.category_name, event.name);
+  if (requiredGender === 'male' && student.gender !== 'male') {
     return `This event is restricted to boys (${student.name} is not eligible)`;
   }
-  if (hasGirls && !hasBoys && student.gender !== 'female') {
+  if (requiredGender === 'female' && student.gender !== 'female') {
     return `This event is restricted to girls (${student.name} is not eligible)`;
   }
   const allowedSems = parseJsonArray<number>(event.allowed_semesters);

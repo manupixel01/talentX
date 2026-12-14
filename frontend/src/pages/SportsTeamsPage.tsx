@@ -11,6 +11,8 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Pagination } from '../components/ui/Pagination';
 import toast from 'react-hot-toast';
 
+const DEPARTMENT_SPORT_CAPS: Record<string, number> = { football: 18, cricket: 16, volleyball: 12 };
+
 export function SportsTeamsPage() {
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
@@ -55,6 +57,18 @@ export function SportsTeamsPage() {
     queryKey: ['teams-meta'],
     queryFn: async () => (await api.get('/teams/sports')).data,
   });
+
+  const selectedSport = sport === '__other__' ? customSport.trim() : sport;
+  const teamCap = DEPARTMENT_SPORT_CAPS[selectedSport.toLowerCase()];
+  const selectedDepartment = isStudent ? user?.departmentCode : isTutor ? user?.departmentCode : deptCode;
+  const { data: departmentTeams } = useQuery({
+    queryKey: ['teams-department-sport-check', selectedDepartment],
+    queryFn: async () => (await api.get('/teams', { params: { department: selectedDepartment, status: 'active', limit: 100 } })).data.data as SportsTeam[],
+    enabled: createOpen && Boolean(selectedDepartment),
+  });
+  const duplicateDepartmentSport = Boolean(departmentTeams?.some(
+    (team) => team.status === 'active' && team.department_code === selectedDepartment && team.sport.toLowerCase() === selectedSport.toLowerCase()
+  ));
 
   const { data: teamsRes, isLoading, isError, refetch } = useQuery({
     queryKey: ['teams-list', page, search, sportFilter, deptFilter],
@@ -105,6 +119,7 @@ export function SportsTeamsPage() {
       setCaptainPrn('');
       setCustomSport('');
       refreshAll();
+      queryClient.invalidateQueries({ queryKey: ['teams-department-sport-check'] });
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to create team'),
   });
@@ -215,7 +230,7 @@ export function SportsTeamsPage() {
               <p className="text-xs text-gray-500 mt-1">{team.department_name}</p>
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">
-              {team.member_count}/{team.max_members} players
+              {team.member_count}/{team.max_members} players{team.pending_count ? ` · ${team.pending_count} invited` : ''}
             </span>
           </div>
 
@@ -265,7 +280,7 @@ export function SportsTeamsPage() {
                 type="button"
                 onClick={() => { setInviteTeam(team); setInvitePrn(''); setPrnPreview(null); setPrnError(''); }}
                 className="btn-primary btn-sm"
-                disabled={team.member_count >= team.max_members}
+                disabled={team.member_count + team.pending_count >= team.max_members}
               >
                 <UserPlus size={14} /> Invite by PRN
               </button>
@@ -315,7 +330,7 @@ export function SportsTeamsPage() {
         <button
           type="button"
           onClick={() => {
-            setMaxMembers(meta?.defaultMaxMembers || 15);
+            setMaxMembers(DEPARTMENT_SPORT_CAPS[sport.toLowerCase()] || meta?.defaultMaxMembers || 15);
             setAllowLeave(meta?.allowTeamLeave ?? true);
             setCreateOpen(true);
           }}
@@ -456,7 +471,10 @@ export function SportsTeamsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="form-label">Sport</label>
-              <select value={sport} onChange={e => setSport(e.target.value)} className="form-input">
+              <select value={sport} onChange={e => {
+                setSport(e.target.value);
+                setMaxMembers(DEPARTMENT_SPORT_CAPS[e.target.value.toLowerCase()] || meta?.defaultMaxMembers || 15);
+              }} className="form-input">
                 {sportsList.map(s => <option key={s} value={s}>{s}</option>)}
                 <option value="__other__">Other Sport...</option>
               </select>
@@ -469,9 +487,16 @@ export function SportsTeamsPage() {
             )}
             <div>
               <label className="form-label">Max Team Size</label>
-              <input type="number" min={2} max={50} value={maxMembers} onChange={e => setMaxMembers(Number(e.target.value))} className="form-input" />
+              <input type="number" min={2} max={teamCap || 50} value={teamCap || maxMembers} onChange={e => setMaxMembers(Number(e.target.value))} className="form-input" disabled={Boolean(teamCap)} />
+              {teamCap && <p className="text-xs text-gray-500 mt-1">Maximum roster for {selectedSport} is {teamCap} players.</p>}
             </div>
           </div>
+
+          {duplicateDepartmentSport && (
+            <p className="sm:col-span-2 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+              {selectedDepartment} already has an active {selectedSport} team. Only one team per department and sport is allowed.
+            </p>
+          )}
 
           {!isStudent && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -500,7 +525,7 @@ export function SportsTeamsPage() {
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" disabled={createMut.isPending} className="btn-primary">
+            <button type="submit" disabled={createMut.isPending || duplicateDepartmentSport} className="btn-primary">
               {createMut.isPending ? 'Creating...' : 'Create Team'}
             </button>
           </div>
@@ -550,7 +575,7 @@ export function SportsTeamsPage() {
           </div>
           <div>
             <label className="form-label">Max Team Size</label>
-            <input type="number" min={2} max={50} value={editMax} onChange={e => setEditMax(Number(e.target.value))} className="form-input" />
+            <input type="number" min={2} max={DEPARTMENT_SPORT_CAPS[editTeam?.sport.toLowerCase() || ''] || 50} value={editMax} onChange={e => setEditMax(Number(e.target.value))} className="form-input" disabled={Boolean(editTeam && DEPARTMENT_SPORT_CAPS[editTeam.sport.toLowerCase()])} />
           </div>
           {!isStudent && (
             <div>
