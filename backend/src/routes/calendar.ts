@@ -2,6 +2,7 @@ import express from 'express';
 import { prisma, pool, formatDateOnly } from '../db/database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
+import { isTrackCategory } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -98,7 +99,7 @@ async function checkVenueScheduleOverlap(params: {
 function mapCategoryToType(categoryName: string): string {
   const lower = (categoryName || '').toLowerCase();
   if (lower.includes('art')) return 'arts';
-  if (lower.includes('track')) return 'track';
+  if (isTrackCategory(categoryName || '')) return 'track';
   if (lower.includes('sport') || lower.includes('badminton')) return 'sports';
   return 'general';
 }

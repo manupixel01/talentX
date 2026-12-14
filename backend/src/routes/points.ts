@@ -3,6 +3,7 @@ import { prisma, pool, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import { getCached, setCached } from '../lib/cache';
+import { TRACK_CATEGORY_SQL } from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -98,7 +99,7 @@ router.get('/departments', authenticateToken, async (req: any, res) => {
       `SELECT s.department_code,
               COALESCE(SUM(CASE WHEN c.name = 'Arts' THEN r.points_awarded ELSE 0 END), 0)::int AS arts_points,
               COALESCE(SUM(CASE WHEN (c.name IN ('Sports', 'Track & Field') OR c.name ILIKE '%athletic%' OR c.name ILIKE '%track%' OR c.name ILIKE 'Badminton %') THEN r.points_awarded ELSE 0 END), 0)::int AS sports_event_points,
-              COALESCE(SUM(CASE WHEN c.name ILIKE '%track%' THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
+              COALESCE(SUM(CASE WHEN ${TRACK_CATEGORY_SQL} THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
               COALESCE(SUM(CASE WHEN NOT (c.name = 'Arts' OR c.name IN ('Sports', 'Track & Field') OR c.name ILIKE '%athletic%' OR c.name ILIKE '%track%' OR c.name ILIKE 'Badminton %') THEN r.points_awarded ELSE 0 END), 0)::int AS other_points,
               COUNT(DISTINCT CASE WHEN r.position = 1 THEN r.id END)::int AS first_places,
               COUNT(DISTINCT CASE WHEN r.position = 2 THEN r.id END)::int AS second_places,
@@ -392,7 +393,7 @@ router.get('/', authenticateToken, requireAdmin, async (req: any, res) => {
               s.department_code AS class_course,
               COALESCE(SUM(CASE WHEN e.id IS NOT NULL AND c.name = 'Arts' THEN r.points_awarded ELSE 0 END), 0)::int AS arts_points,
               COALESCE(SUM(CASE WHEN e.id IS NOT NULL AND (c.name = 'Sports' OR c.name ILIKE 'Badminton %') THEN r.points_awarded ELSE 0 END), 0)::int AS sports_points,
-              COALESCE(SUM(CASE WHEN e.id IS NOT NULL AND c.name ILIKE '%track%' THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
+              COALESCE(SUM(CASE WHEN e.id IS NOT NULL AND ${TRACK_CATEGORY_SQL} THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
               COALESCE(SUM(CASE WHEN e.id IS NOT NULL THEN r.points_awarded ELSE 0 END), 0)::int AS total_points
        FROM students s
        JOIN users u ON u.id = s.user_id
@@ -435,8 +436,8 @@ router.get('/leaderboard', authenticateToken, async (_req, res) => {
               s.department_code AS class_course,
               COALESCE(SUM(CASE WHEN c.name = 'Arts' THEN r.points_awarded ELSE 0 END), 0)::int AS arts_points,
               COALESCE(SUM(CASE WHEN c.name = 'Sports' OR c.name ILIKE 'Badminton %' THEN r.points_awarded ELSE 0 END), 0)::int AS sports_points,
-              COALESCE(SUM(CASE WHEN c.name ILIKE '%track%' THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
-              COALESCE(SUM(r.points_awarded), 0)::int AS total_points
+              COALESCE(SUM(CASE WHEN ${TRACK_CATEGORY_SQL} THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
+              COALESCE(SUM(r.points_awarded) FILTER (WHERE e.id IS NOT NULL), 0)::int AS total_points
        FROM students s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN results r ON r.student_id = s.id AND r.finalized = true

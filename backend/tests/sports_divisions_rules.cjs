@@ -190,3 +190,61 @@ test('department team caps, one active team per department/sport, and division-s
   assert.equal(boysRanks.data.find((row) => row.student_id === girl3.id).total_points, 0);
   assert.equal(girlsRanks.data.find((row) => row.student_id === roster[10].id).total_points, 0);
 });
+
+test('track divisions are counted consistently and deactivated events no longer award ranking points', async () => {
+  const token = await login('admin1', 'Admin@123');
+  const { data: categories } = await request('/categories', { token });
+  const { data: before } = await request('/dashboard', { token });
+  const eventDate = '2029-02-12';
+
+  async function createTrackEvent(name, categoryName) {
+    const category = categories.find((entry) => entry.name === categoryName);
+    assert.ok(category, categoryName);
+    const response = await request('/events', {
+      method: 'POST', token,
+      body: { name, category_id: category.id, date: eventDate },
+    });
+    assert.equal(response.status, 201, JSON.stringify(response.data));
+    return response.data;
+  }
+
+  const track = await createTrackEvent('Division sprint', 'Track & Field Boys');
+  const athletics = await createTrackEvent('Division javelin', 'Athletics Boys');
+  const { data: dashboard } = await request('/dashboard', { token });
+  assert.equal(dashboard.trackEvents, before.trackEvents + 2);
+  assert.equal(dashboard.sportsEvents, before.sportsEvents);
+
+  const { data: calendar } = await request('/calendar?event_type=track&date=' + eventDate, { token });
+  for (const event of [track, athletics]) {
+    assert.ok(calendar.some((entry) => entry.event_id === event.id && entry.event_type === 'track'), event.name);
+  }
+
+  const student = await request('/students', {
+    method: 'POST', token,
+    body: { name: 'Division Rankings Student', prn: 'SRRANK01', class_course: 'CHE', semester: 1, gender: 'male' },
+  });
+  assert.equal(student.status, 201, JSON.stringify(student.data));
+  await prisma.result.createMany({
+    data: [
+      { event_id: track.id, student_id: student.data.id, final_score: 90, position: 1, points_awarded: 3, finalized: true },
+      { event_id: athletics.id, student_id: student.data.id, final_score: 95, position: 1, points_awarded: 5, finalized: true },
+    ],
+  });
+
+  async function assertPoints(expected) {
+    for (const path of ['/points', '/points/leaderboard', '/reports/points']) {
+      const response = await request(path, { token });
+      assert.equal(response.status, 200, path);
+      const row = response.data.find((entry) => entry.student_id === student.data.id);
+      assert.ok(row, path);
+      assert.equal(row.track_points, expected, path);
+      assert.equal(row.sports_points, 0, path);
+      assert.equal(row.total_points, expected, path);
+    }
+  }
+
+  await assertPoints(8);
+  const deleted = await request('/events/' + athletics.id, { method: 'DELETE', token });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.data));
+  await assertPoints(3);
+});

@@ -3,6 +3,7 @@ import { prisma, pool, formatDateOnly, isRosterLockedError } from '../db/databas
 import { authenticateToken, requireStudent } from '../middleware/auth';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import analyticsRouter from './analytics';
+import { TRACK_CATEGORY_SQL } from '../lib/sportsRules';
 
 const router = express.Router();
 router.use('/admin-analytics', analyticsRouter);
@@ -40,7 +41,7 @@ router.get('/', authenticateToken, async (req: any, res) => {
             COUNT(*)::int AS "totalEvents",
             COALESCE(SUM(CASE WHEN c.name = 'Arts' THEN 1 ELSE 0 END), 0)::int AS "artEvents",
             COALESCE(SUM(CASE WHEN c.name = 'Sports' OR c.name ILIKE 'Badminton %' THEN 1 ELSE 0 END), 0)::int AS "sportsEvents",
-            COALESCE(SUM(CASE WHEN c.name = 'Track & Field' THEN 1 ELSE 0 END), 0)::int AS "trackEvents",
+            COALESCE(SUM(CASE WHEN ${TRACK_CATEGORY_SQL} THEN 1 ELSE 0 END), 0)::int AS "trackEvents",
             COALESCE(SUM(CASE WHEN e.status = 'upcoming' THEN 1 ELSE 0 END), 0)::int AS "upcomingEvents",
             COALESCE(SUM(CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END), 0)::int AS "completedEvents"
           FROM events e
