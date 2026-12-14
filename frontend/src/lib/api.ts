@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getPortalLoginPath } from './portalAuth';
 
 const DEFAULT_PRODUCTION_API_URL = 'https://talent-x-backend.vercel.app';
 
@@ -36,10 +37,14 @@ api.interceptors.response.use(
     const skipAuthRedirect =
       requestUrl.includes('/auth/login') || requestUrl.includes('/auth/change-password');
     if (error.response?.status === 401 && !skipAuthRedirect) {
+      let role: string | undefined;
+      try {
+        const stored = JSON.parse(localStorage.getItem('user') || 'null');
+        role = typeof stored?.role === 'string' ? stored.role : undefined;
+      } catch {}
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      const isTutorArea = window.location.pathname.startsWith('/tutor');
-      window.location.href = isTutorArea ? '/tutor/login' : '/login';
+      window.location.href = getPortalLoginPath(role);
     } else if (
       error.response?.status === 403 &&
       error.response?.data?.code === 'MUST_CHANGE_PASSWORD' &&

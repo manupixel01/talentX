@@ -130,49 +130,84 @@ test('frontend evaluateAdminPassword enforces password strength rules accurately
   const exportsObj = {};
   const evaluateAdminPassword = new Function(
     'exports',
-    `const LEGACY_SHARED_PASSWORDS = new Set(['123','admin@123','judge@123','tutor@123','password','password123','123456789012']); ${transpiled}; return exports.evaluateAdminPassword;`
+    `${transpiled}; return exports.evaluateAdminPassword;`
   )(exportsObj);
 
   assert.equal(evaluateAdminPassword('').valid, false);
-  assert.equal(evaluateAdminPassword('Short1A').valid, false);
-  assert.equal(evaluateAdminPassword('nouppercase1234').valid, false);
-  assert.equal(evaluateAdminPassword('NOLOWERCASE1234').valid, false);
-  assert.equal(evaluateAdminPassword('NoDigitsHereAtAll').valid, false);
-  assert.equal(evaluateAdminPassword('Admin@123').valid, false);
+  assert.equal(evaluateAdminPassword('short').valid, false);
+  assert.equal(evaluateAdminPassword('123456').valid, true);
+  assert.equal(evaluateAdminPassword('student1').valid, true);
+  assert.equal(evaluateAdminPassword('abcdef').valid, true);
+  assert.equal(evaluateAdminPassword('Admin@123').valid, true);
   const strong = evaluateAdminPassword('StrongAdminPass#2026');
   assert.equal(strong.valid, true);
   assert.equal(strong.label, 'Strong');
 });
 
-test('frontend Login has Student Login + unified sliding Staff & Management Login without duplicates', () => {
+test('Student Login accepts backend Owner identity without exposing an Owner portal', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
+  const staffPortalSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/StaffPortalPage.tsx'), 'utf8');
+  const roleLoginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/RoleLoginPage.tsx'), 'utf8');
+  const portalAuthSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/lib/portalAuth.ts'), 'utf8');
   assert.match(loginSrc, /Student Login/);
   assert.match(loginSrc, /Student Registration/);
-  assert.match(loginSrc, /Staff &amp; Management Login/);
+  assert.match(loginSrc, /role="student"/);
+  assert.match(loginSrc, /to="\/staff"/);
   assert.match(loginSrc, /to="\/verify-certificate"/);
-  assert.match(loginSrc, /id="sliding-staff-login"/);
-  assert.match(loginSrc, /idPrefix="staff"/);
-  assert.equal(loginSrc.includes('sliding-admin-login'), false);
-  assert.equal(loginSrc.includes('sliding-tutor-login'), false);
-  assert.equal(loginSrc.includes('Staff &amp; Judge Portal'), false);
-  assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false);
-  for (const role of ['owner', 'superadmin', 'admin', 'judge', 'tutor', 'student']) {
-    assert.match(loginSrc, new RegExp(`${role}:\\s*'\\/${role}'`));
+  assert.doesNotMatch(loginSrc, /Staff &amp; Management Login|Owner Login|role="(?:tutor|judge|admin|superadmin|owner)"/);
+  assert.doesNotMatch(staffPortalSrc, /Owner Login|owner\/login/i);
+  assert.match(roleLoginSrc, /<PortalLoginForm/);
+  assert.match(roleLoginSrc, /role=\{role\}/);
+  assert.match(roleLoginSrc, /This page only accepts/);
+  const appSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/App.tsx'), 'utf8');
+  for (const route of ['/staff', '/tutor/login', '/judge/login', '/admin/login', '/superadmin/login']) {
+    assert.ok(appSrc.includes(`path="${route}"`), `Expected a route for ${route}`);
   }
+  assert.match(appSrc, /path="\/owner\/login" element=\{<Navigate to="\/login"/);
+  assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false);
 
   const ts = require('typescript');
-  const startIdx = loginSrc.indexOf('export const STAFF_LOGIN_ROLES');
-  const endIdx = loginSrc.indexOf('/* ─── Reusable login form');
-  assert.ok(startIdx !== -1 && endIdx > startIdx);
-  const transpiled = ts.transpileModule(loginSrc.slice(startIdx, endIdx), {
+  const transpiled = ts.transpileModule(portalAuthSrc, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const exportsObj = {};
-  const { getStaffPortalRejection } = new Function('exports', `${transpiled}; return exports;`)(exportsObj);
-  for (const staffRole of ['owner', 'superadmin', 'admin', 'tutor', 'judge']) {
-    assert.equal(getStaffPortalRejection(staffRole), null, `Expected staff portal to accept ${staffRole}`);
+  const portalAuth = new Function('exports', `${transpiled}; return exports;`)(exportsObj);
+  for (const role of ['student', 'tutor', 'judge', 'admin', 'superadmin', 'owner']) {
+    assert.equal(portalAuth.getPortalRoleRejection(role, role), null, `Expected ${role} login to accept its own role`);
+    assert.equal(portalAuth.getPortalHomePath(role), `/${role}`);
+    assert.equal(portalAuth.getPortalLoginPath(role), role === 'student' || role === 'owner' ? '/login' : `/${role}/login`);
+    for (const otherRole of ['student', 'tutor', 'judge', 'admin', 'superadmin', 'owner']) {
+      const accepted = otherRole === role || (role === 'student' && otherRole === 'owner');
+      assert.equal(
+        portalAuth.getPortalRoleRejection(role, otherRole) === null,
+        accepted,
+        `Unexpected ${role} login result for ${otherRole}`
+      );
+    }
   }
-  const stuMsg = getStaffPortalRejection('student');
-  assert.ok(stuMsg && /Student Login/i.test(stuMsg));
-  assert.ok(getStaffPortalRejection('unknown'));
+  assert.equal(portalAuth.getPortalHomePath('owner'), '/owner');
+  assert.equal(portalAuth.getPortalHomePath('toString'), '/login');
+  assert.equal(portalAuth.getPortalLoginPath('toString'), '/login');
+});
+
+test('student registration requires and validates every visible field and shows the first-login password tip', () => {
+  const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
+  const registerFormSrc = loginSrc.slice(loginSrc.indexOf('function RegisterForm'), loginSrc.indexOf('/* ─── Main Login page'));
+  for (const [field, label] of [
+    ['name', 'Full Name *'],
+    ['prn', 'PRN (Permanent Register Number) *'],
+    ['class_course', 'Department / Course *'],
+    ['semester', 'Semester *'],
+    ['gender', 'Gender *'],
+    ['date_of_birth', 'Date of Birth *'],
+    ['phone', 'Phone *'],
+    ['email', 'Email *'],
+  ]) {
+    const inputId = field === 'class_course' ? 'reg-dept' : field === 'date_of_birth' ? 'reg-dob' : `reg-${field}`;
+    assert.ok(registerFormSrc.includes(`id="${inputId}"`), `Missing registration field ${field}`);
+    assert.ok(registerFormSrc.includes(label), `Missing required label for ${field}`);
+    assert.ok(registerFormSrc.includes(`fieldErrors.${field}`), `Missing field-specific validation for ${field}`);
+  }
+  assert.match(registerFormSrc, /focusFirstInvalidField/);
+  assert.ok(loginSrc.includes('First time logging in? Your default password is 123. You will be asked to change it after your first successful login.'));
 });

@@ -4,6 +4,11 @@ import { prisma, createDatabaseBackup, isRosterLockedError } from '../db/databas
 import { authenticateToken, requireAdmin, requireSuperAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
+import {
+  DEFAULT_TEAM_MAX_MEMBERS,
+  DEFAULT_TEAM_SPORTS,
+  normalizeSportTeamLimits,
+} from '../lib/sportsRules';
 
 const router = express.Router();
 
@@ -15,6 +20,57 @@ const EDITABLE_SETTING_KEYS = new Set([
   'allow_student_self_register',
   'supported_sports',
 ]);
+
+router.put('/team-limits', authenticateToken, requireAdmin, async (req: any, res) => {
+  const submitted = req.body?.maxMembersBySport;
+  if (!submitted || typeof submitted !== 'object' || Array.isArray(submitted)) {
+    return res.status(400).json({ error: 'maxMembersBySport must be an object of sport names and integer limits' });
+  }
+
+  try {
+    const maxMembersBySport = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM system_settings WHERE key = 'team_max_members_by_sport' FOR UPDATE`;
+      const rows = await tx.systemSetting.findMany({
+        where: { key: { in: ['team_max_members_by_sport', 'default_team_max_members', 'supported_sports'] } },
+        select: { key: true, value: true },
+      });
+      const current = new Map(rows.map((row) => [row.key, row.value || '']));
+      const defaultMax = Math.max(2, Math.min(50, Number(current.get('default_team_max_members')) || DEFAULT_TEAM_MAX_MEMBERS));
+      let sports = DEFAULT_TEAM_SPORTS;
+      try {
+        const parsed = JSON.parse(current.get('supported_sports') || '[]');
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((sport) => typeof sport === 'string')) sports = parsed;
+      } catch { /* keep defaults */ }
+
+      const nextLimits = normalizeSportTeamLimits(sports, defaultMax, current.get('team_max_members_by_sport'));
+      const supported = new Set(sports.map((sport) => sport.trim().toLowerCase()));
+      for (const [rawSport, rawLimit] of Object.entries(submitted)) {
+        const sport = rawSport.trim().toLowerCase();
+        const limit = Number(rawLimit);
+        if (!supported.has(sport)) {
+          throw Object.assign(new Error(`Unsupported team sport: ${rawSport}`), { statusCode: 400 });
+        }
+        if (!Number.isInteger(limit) || limit < 2 || limit > 50) {
+          throw Object.assign(new Error(`${rawSport} team limit must be an integer between 2 and 50`), { statusCode: 400 });
+        }
+        nextLimits[sport] = limit;
+      }
+
+      await tx.systemSetting.upsert({
+        where: { key: 'team_max_members_by_sport' },
+        update: { value: JSON.stringify(nextLimits), updated_by: req.user.id },
+        create: { key: 'team_max_members_by_sport', value: JSON.stringify(nextLimits), updated_by: req.user.id },
+      });
+      await logAction(req.user.id, 'UPDATE', 'system_settings', 'team_max_members_by_sport', 'Updated per-sport maximum team sizes', tx);
+      return nextLimits;
+    });
+
+    invalidateCachePrefix('teams:');
+    res.json({ success: true, maxMembersBySport });
+  } catch (e: any) {
+    res.status(e.statusCode || (isRosterLockedError(e) ? 409 : 500)).json({ error: e.message });
+  }
+});
 
 router.get('/', authenticateToken, requireAdmin, async (_req, res) => {
   try {

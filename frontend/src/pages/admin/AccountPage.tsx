@@ -276,7 +276,7 @@ export function AdminAccountPage() {
               className="form-input pr-10"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 12 chars with uppercase, lowercase, and number"
+              placeholder="Minimum 6 characters"
               autoComplete="new-password"
               required
             />
@@ -313,12 +313,12 @@ export function AdminAccountPage() {
                 />
               </div>
               <p className="text-xs text-gray-500">
-                12–128 chars (≤72 UTF-8 bytes), uppercase, lowercase, and a number.
+                6–128 characters (max 72 UTF-8 bytes). Letters and numbers are both accepted.
               </p>
             </div>
           ) : (
             <p className="text-xs text-gray-500 mt-1">
-              12–128 chars (≤72 UTF-8 bytes), uppercase, lowercase, and a number.
+              6–128 characters (max 72 UTF-8 bytes). Letters and numbers are both accepted.
             </p>
           )}
         </div>

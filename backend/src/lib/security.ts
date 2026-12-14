@@ -5,8 +5,6 @@ export const BCRYPT_ROUNDS = 12;
 export const MAX_FAILED_LOGIN_ATTEMPTS = 5;
 export const ACCOUNT_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
-const LEGACY_SHARED_PASSWORDS = new Set(['123', 'admin@123', 'judge@123', 'tutor@123', 'password', 'password123', '123456789012']);
-
 /**
  * Generate a cryptographically random temporary password that meets strength requirements
  * while avoiding visually ambiguous characters.
@@ -41,20 +39,14 @@ export function generateTemporaryPassword(length = 12): string {
 }
 
 /**
- * Validate user-supplied passwords against length, bcrypt byte limits, and common defaults.
+ * Validate user-supplied passwords against the shared simple password policy and bcrypt byte limits.
  */
 export function validatePasswordStrength(password: string): string | null {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
-    return 'Password must be between 12 and 128 characters';
+  if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
+    return 'Password must be between 6 and 128 characters';
   }
   if (Buffer.byteLength(password, 'utf8') > 72) {
     return 'Password must not exceed 72 UTF-8 bytes';
-  }
-  if (LEGACY_SHARED_PASSWORDS.has(password.trim().toLowerCase())) {
-    return 'Choose a stronger, unique password';
-  }
-  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-    return 'Password must include uppercase, lowercase, and numeric characters';
   }
   return null;
 }

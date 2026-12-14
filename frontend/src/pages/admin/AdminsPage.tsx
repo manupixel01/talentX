@@ -21,16 +21,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const LEGACY_SHARED_PASSWORDS = new Set([
-  '123',
-  'admin@123',
-  'judge@123',
-  'tutor@123',
-  'password',
-  'password123',
-  '123456789012',
-]);
-
 export function evaluateAdminPassword(password: string): {
   valid: boolean;
   error: string | null;
@@ -39,41 +29,26 @@ export function evaluateAdminPassword(password: string): {
   checks: {
     lengthOk: boolean;
     bytesOk: boolean;
-    hasUpper: boolean;
-    hasLower: boolean;
-    hasDigit: boolean;
-    notCommon: boolean;
   };
 } {
   const byteLen = new TextEncoder().encode(password).length;
   const checks = {
-    lengthOk: password.length >= 12 && password.length <= 128,
+    lengthOk: password.length >= 6 && password.length <= 128,
     bytesOk: byteLen <= 72,
-    hasUpper: /[A-Z]/.test(password),
-    hasLower: /[a-z]/.test(password),
-    hasDigit: /[0-9]/.test(password),
-    notCommon: !LEGACY_SHARED_PASSWORDS.has(password.trim().toLowerCase()),
   };
 
   let error: string | null = null;
   if (!password) error = 'Password is required';
-  else if (!checks.lengthOk) error = 'Password must be between 12 and 128 characters';
+  else if (!checks.lengthOk) error = 'Password must be between 6 and 128 characters';
   else if (!checks.bytesOk) error = 'Password must not exceed 72 UTF-8 bytes';
-  else if (!checks.notCommon) error = 'Choose a stronger, unique password';
-  else if (!checks.hasUpper || !checks.hasLower || !checks.hasDigit) {
-    error = 'Password must include uppercase, lowercase, and numeric characters';
-  }
 
-  const passedCore = [checks.lengthOk, checks.hasUpper, checks.hasLower, checks.hasDigit, checks.notCommon].filter(Boolean).length;
   const hasSymbol = /[^A-Za-z0-9]/.test(password);
-  const score = !password ? 0 : Math.min(4, Math.floor((passedCore + (hasSymbol ? 1 : 0)) / 1.5));
+  const score = !password ? 0 : error ? 1 : password.length >= 12 ? 4 : password.length >= 8 ? 3 : 2;
   const label: 'Empty' | 'Weak' | 'Fair' | 'Strong' = !password
     ? 'Empty'
     : error
-      ? score >= 2
-        ? 'Fair'
-        : 'Weak'
-      : hasSymbol || password.length >= 16
+      ? 'Weak'
+      : hasSymbol || password.length >= 12
         ? 'Strong'
         : 'Fair';
 
@@ -184,7 +159,7 @@ function PasswordFields({
             className="form-input pr-10"
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
-            placeholder="Minimum 12 characters"
+              placeholder="Minimum 6 characters"
             autoComplete="new-password"
           />
           <button
@@ -220,13 +195,13 @@ function PasswordFields({
               />
             </div>
             <p className="text-xs text-gray-500">
-              12–128 chars (≤72 UTF-8 bytes), uppercase, lowercase, and a number.
+              6–128 characters (max 72 UTF-8 bytes). Letters and numbers are both accepted.
             </p>
           </div>
         )}
         {!password && (
           <p className="text-xs text-gray-500 mt-1">
-            12–128 chars (≤72 UTF-8 bytes), uppercase, lowercase, and a number.
+              6–128 characters (max 72 UTF-8 bytes). Letters and numbers are both accepted.
           </p>
         )}
       </div>

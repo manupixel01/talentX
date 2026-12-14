@@ -24,8 +24,10 @@ interface AuthState {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
+  sessionVerified: boolean;
   login: (token: string, user: User) => void;
   logout: () => void;
+  setSessionVerified: (verified: boolean) => void;
   updateUser: (user: Partial<User>) => void;
 }
 
@@ -53,18 +55,20 @@ export const useAuthStore = create<AuthState>((set) => ({
   token: savedToken,
   user: savedUser,
   isAuthenticated: Boolean(savedToken && savedUser),
+  sessionVerified: !savedToken,
   login: (token, user) => {
     queryClient.clear();
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(user));
-    set({ token, user, isAuthenticated: true });
+    set({ token, user, isAuthenticated: true, sessionVerified: true });
   },
   logout: () => {
     queryClient.clear();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    set({ token: null, user: null, isAuthenticated: false });
+    set({ token: null, user: null, isAuthenticated: false, sessionVerified: true });
   },
+  setSessionVerified: (sessionVerified) => set({ sessionVerified }),
   updateUser: (updatedUser) => set((state) => {
     if (!state.user) return state;
     const user = { ...state.user, ...updatedUser };

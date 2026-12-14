@@ -101,7 +101,10 @@ test('security and complete competition workflow', async () => {
   }, stuFirst.data.token)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 200);
 
-  const reg = await request('/auth/register', 'POST', { name: 'Test Student', prn: 'TEST123', semester: 1, class_course: 'CHE' });
+  const reg = await request('/auth/register', 'POST', {
+    name: 'Test Student', prn: 'TEST123', semester: 1, class_course: 'CHE', gender: 'other',
+    date_of_birth: '2005-01-01', phone: '+15551234567', email: 'test.student@example.test',
+  });
   assert.equal(reg.status, 201);
   assert.match(reg.data.message, /approval/i);
   assert.equal(reg.data.temporary_password, undefined);
@@ -122,7 +125,7 @@ test('security and complete competition workflow', async () => {
 
   const oldSession = await login('admin2', 'Admin@123');
   const before = await login('admin2', 'Admin@123');
-  assert.equal((await request('/auth/change-password', 'POST', { currentPassword: 'Admin@123', newPassword: 'Short@123' }, before)).status, 400);
+  assert.equal((await request('/auth/change-password', 'POST', { currentPassword: 'Admin@123', newPassword: 'short' }, before)).status, 400);
   assert.equal((await request('/auth/change-password', 'POST', { currentPassword: 'Admin@123', newPassword: 'Updated@1234' }, before)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, before)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, oldSession)).status, 401);

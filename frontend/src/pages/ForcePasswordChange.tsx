@@ -4,6 +4,7 @@ import { useAuthStore } from '../store/authStore';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { getPortalLoginPath } from '../lib/portalAuth';
 
 export default function ForcePasswordChange() {
   const [current, setCurrent] = useState('');
@@ -43,8 +44,8 @@ export default function ForcePasswordChange() {
       setError('Please enter your current or temporary password.');
       return;
     }
-    if (newPw.length < 12 || newPw.length > 128) {
-      setError('New password must be between 12 and 128 characters.');
+    if (newPw.length < 6 || newPw.length > 128) {
+      setError('New password must be between 6 and 128 characters.');
       return;
     }
     if (new TextEncoder().encode(newPw).length > 72) {
@@ -85,7 +86,7 @@ export default function ForcePasswordChange() {
           </div>
           <h1 className="text-2xl font-bold text-gray-900">Change Your Password</h1>
           <p className="text-gray-600 mt-1 text-sm">
-            You must set a strong personal password (at least 12 characters) before continuing.
+            Set a personal password of at least 6 characters before continuing.
           </p>
         </div>
         {error && (
@@ -126,9 +127,9 @@ export default function ForcePasswordChange() {
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 className="form-input pr-10"
-                placeholder="Minimum 12 characters"
+                placeholder="Minimum 6 characters"
                 autoComplete="new-password"
-                minLength={12}
+                minLength={6}
                 required
               />
               <button
@@ -170,10 +171,9 @@ export default function ForcePasswordChange() {
           <button
             type="button"
             onClick={() => {
-              const targetLogin = user.role === 'tutor' ? '/tutor/login' : '/login';
               api.post('/auth/logout').catch(() => {});
               logout();
-              navigate(targetLogin, { replace: true });
+              navigate(getPortalLoginPath(user.role), { replace: true });
             }}
             className="btn-secondary w-full"
           >

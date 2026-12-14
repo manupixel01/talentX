@@ -57,18 +57,24 @@ async function login(username, password) {
   return res.data;
 }
 
-test('frontend Student Login has no hardcoded owner username checks and routes dynamically by backend role', () => {
+test('frontend Student Login routes authenticated Owner accounts without an Owner login option', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
   const dashSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/Dashboard.tsx'), 'utf8');
   const tutorLoginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/TutorLogin.tsx'), 'utf8');
+  const portalLoginFormSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/components/auth/PortalLoginForm.tsx'), 'utf8');
+  const portalAuthSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/lib/portalAuth.ts'), 'utf8');
   assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false, 'Frontend must never hardcode owner username');
-  assert.match(loginSrc, /owner:\s*'\/owner'/);
-  assert.match(loginSrc, /student:\s*'\/student'/);
-  assert.match(loginSrc, /autoCapitalize="none"/);
+  assert.match(loginSrc, /role="student"/);
+  assert.match(portalLoginFormSrc, /autoCapitalize="none"/);
   assert.match(dashSrc, /Owner Dashboard/);
   assert.match(dashSrc, /Super Admin Dashboard/);
   assert.match(dashSrc, /Admin Dashboard/);
-  assert.match(tutorLoginSrc, /authenticatedUser\.role\s*!==\s*'owner'/);
+  assert.match(tutorLoginSrc, /RoleLoginPage role="tutor"/);
+  assert.match(portalAuthSrc, /actualRole === expectedRole/);
+  assert.match(portalAuthSrc, /expectedRole === 'student' && actualRole === 'owner'/);
+  assert.match(portalLoginFormSrc, /getPortalHomePath\(user\.role\)/);
+  assert.doesNotMatch(loginSrc, /Owner Login/);
+  assert.match(portalAuthSrc, /owner: 'Owner'/);
 });
 
 test('owner login works via auth API, enforces first-login password change, preserves student login and invalid errors', async () => {
@@ -495,7 +501,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
     assert.equal((await db.ensureOwnerAccount()).status, 'created');
     const createdOwnerRow = (await pool.query(`SELECT password_hash FROM users WHERE username = 'amanpixel01'`)).rows[0];
 
-    process.env.OWNER_INITIAL_PASSWORD = 'weakpassword';
+    process.env.OWNER_INITIAL_PASSWORD = 'weak';
     const invalidWhileOwnerExists = await db.ensureOwnerAccount();
     assert.equal(invalidWhileOwnerExists.status, 'invalid_password');
     const afterOwnerRow = (await pool.query(`SELECT password_hash FROM users WHERE username = 'amanpixel01'`)).rows[0];
@@ -504,7 +510,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
 
     // 2. When no Owner exists and OWNER_INITIAL_PASSWORD fails strength validation, initDB & /auth/register still succeed
     await pool.query(`DELETE FROM users WHERE role = 'owner'`);
-    process.env.OWNER_INITIAL_PASSWORD = 'invalidweakpassword';
+    process.env.OWNER_INITIAL_PASSWORD = 'bad';
     db.resetInitState();
     await db.initDB();
 
@@ -513,7 +519,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
       `Expected warning for invalid OWNER_INITIAL_PASSWORD, got: ${JSON.stringify(warnings)}`
     );
     assert.equal(
-      warnings.some((w) => w.includes('invalidweakpassword')),
+      warnings.some((w) => w.includes('bad')),
       false,
       'Warning must never leak the raw OWNER_INITIAL_PASSWORD value'
     );
@@ -526,6 +532,9 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
         class_course: 'CHE',
         semester: 1,
         gender: 'female',
+        date_of_birth: '2004-02-03',
+        phone: '5551234567',
+        email: 'reg.invalid.owner.env@example.test',
       },
     });
     assert.equal(regWithInvalidOwnerEnv.status, 201, JSON.stringify(regWithInvalidOwnerEnv.data));
@@ -533,7 +542,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
 
     // Owner login must remain rejected because weak password was never provisioned
     assert.equal(
-      (await request('/auth/login', { method: 'POST', body: { username: 'amanpixel01', password: 'invalidweakpassword' } })).status,
+      (await request('/auth/login', { method: 'POST', body: { username: 'amanpixel01', password: 'bad' } })).status,
       401
     );
 
@@ -554,6 +563,9 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
         class_course: 'CE',
         semester: 2,
         gender: 'male',
+        date_of_birth: '2003-03-04',
+        phone: '5551234568',
+        email: 'reg.missing.owner.env@example.test',
       },
     });
     assert.equal(regWithMissingOwnerEnv.status, 201, JSON.stringify(regWithMissingOwnerEnv.data));

@@ -23,7 +23,9 @@ test('production bootstrap requires explicit credentials and creates no demo acc
   await assert.rejects(seed(), /INITIAL_SUPERADMIN_USERNAME is required/);
 
   process.env.INITIAL_SUPERADMIN_USERNAME = 'production-admin';
-  process.env.INITIAL_SUPERADMIN_PASSWORD = 'ProductionBootstrap!2026-Secure';
+  process.env.INITIAL_SUPERADMIN_PASSWORD = 'short';
+  await assert.rejects(seed(), /INITIAL_SUPERADMIN_PASSWORD password must be between 6 and 128 characters/);
+  process.env.INITIAL_SUPERADMIN_PASSWORD = 'abcdef';
 
   await seed();
 

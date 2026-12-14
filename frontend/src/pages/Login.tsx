@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import {
-  Award, Eye, EyeOff, Loader, GraduationCap,
-  Shield, UserPlus, Trophy, Music, Zap, X
+  Award, GraduationCap, Info, Loader, Shield, UserPlus, Trophy, Music, Zap,
+  ArrowRight, Users
 } from 'lucide-react';
+import { PortalLoginForm } from '../components/auth/PortalLoginForm';
 import api from '../lib/api';
+import { getPortalHomePath } from '../lib/portalAuth';
 import { useAuthStore } from '../store/authStore';
 import { DEPARTMENTS, SEMESTERS } from '../lib/constants';
 import toast from 'react-hot-toast';
@@ -16,151 +18,13 @@ function getFriendlyAuthError(err: any, fallback: string): string {
   return err.response?.data?.error || fallback;
 }
 
-export const STAFF_LOGIN_ROLES = new Set(['owner', 'superadmin', 'admin', 'tutor', 'judge']);
-
-export function getStaffPortalRejection(role?: string): string | null {
-  if (role && STAFF_LOGIN_ROLES.has(role)) return null;
-  if (role === 'student') {
-    return 'Student accounts cannot sign in here. Please use Student Login.';
-  }
-  return 'Access denied. Only authorized staff accounts can sign in here.';
-}
-
-/* ─── Reusable login form ─────────────────────────────────────── */
-function LoginForm({
-  idPrefix,
-  buttonClass,
-  onSuccess,
-  identifierLabel = 'Username',
-  identifierPlaceholder,
-  dark = false,
-  validateAuthenticatedRole,
-}: {
-  idPrefix: string;
-  buttonClass: string;
-  onSuccess: (user: any, navigate: any) => void;
-  identifierLabel?: string;
-  identifierPlaceholder?: string;
-  dark?: boolean;
-  validateAuthenticatedRole?: (role?: string) => string | null;
-}) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const { login } = useAuthStore();
-  const navigate = useNavigate();
-
-  const usernameId = `${idPrefix}-username`;
-  const passwordId = `${idPrefix}-password`;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    const trimmed = username.trim();
-    if (!trimmed || !password) {
-      setError(`Please enter ${identifierLabel} and password.`);
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.post('/auth/login', { username: trimmed, password });
-      const { token, user } = res.data || {};
-      const roleError = validateAuthenticatedRole ? validateAuthenticatedRole(user?.role) : null;
-      if (!token || !user || roleError) {
-        if (token) {
-          api.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
-        }
-        setError(roleError || 'Invalid credentials. Please try again.');
-        return;
-      }
-      login(token, user);
-      toast.success(`Welcome, ${user.name}!`);
-      onSuccess(user, navigate);
-    } catch (err: any) {
-      setError(getFriendlyAuthError(err, 'Invalid credentials. Please try again.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-      {error && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-          {error}
-        </div>
-      )}
-      <div>
-        <label
-          htmlFor={usernameId}
-          className={`block text-sm font-medium mb-1 ${dark ? 'text-gray-200' : 'text-gray-700'}`}
-        >
-          {identifierLabel}
-        </label>
-        <input
-          id={usernameId}
-          name="username"
-          type="text"
-          value={username}
-          onChange={e => setUsername(e.target.value)}
-          className="form-input text-gray-900"
-          placeholder={identifierPlaceholder || `Enter your ${identifierLabel}`}
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          required
-        />
-      </div>
-      <div>
-        <label
-          htmlFor={passwordId}
-          className={`block text-sm font-medium mb-1 ${dark ? 'text-gray-200' : 'text-gray-700'}`}
-        >
-          Password
-        </label>
-        <div className="relative">
-          <input
-            id={passwordId}
-            name="password"
-            type={showPw ? 'text' : 'password'}
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            className="form-input pr-10 text-gray-900"
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            required
-          />
-          <button
-            type="button"
-            onClick={() => setShowPw(!showPw)}
-            aria-label={showPw ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 p-1 rounded"
-          >
-            {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-      </div>
-      <button
-        type="submit"
-        disabled={loading}
-        className={`w-full py-2.5 rounded-lg text-white font-semibold transition-all ${buttonClass} disabled:opacity-50 flex items-center justify-center gap-2`}
-      >
-        {loading ? <><Loader size={16} className="animate-spin" /> Signing in…</> : 'Sign In'}
-      </button>
-    </form>
-  );
-}
-
 /* ─── Registration form ───────────────────────────────────────── */
 function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
   const [formData, setFormData] = useState({
     name: '',
     prn: '',
     class_course: '',
-    semester: '1',
+    semester: '',
     gender: '',
     date_of_birth: '',
     phone: '',
@@ -168,17 +32,47 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submittedUsername, setSubmittedUsername] = useState<string | null>(null);
+
+  const updateField = (field: keyof typeof formData, value: string) => {
+    setFormData(current => ({ ...current, [field]: value }));
+    setFieldErrors(current => ({ ...current, [field]: '' }));
+  };
+
+  const focusFirstInvalidField = (errors: Record<string, string>) => {
+    const firstField = Object.keys(errors)[0];
+    const inputId = firstField === 'class_course' ? 'reg-dept' : `reg-${firstField}`;
+    if (firstField) window.requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+  };
+
+  const fieldClass = (field: string) =>
+    `form-input ${fieldErrors[field] ? 'border-red-500 focus:border-red-500 focus:ring-red-200' : ''}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!formData.name.trim() || !formData.prn.trim()) {
-      setError('Full name and PRN are required.');
-      return;
-    }
-    if (!formData.class_course) {
-      setError('Please select your department / course.');
+    const errors: Record<string, string> = {};
+    const name = formData.name.trim();
+    const prn = formData.prn.trim();
+    const phoneDigits = formData.phone.replace(/\D/g, '');
+    if (!name) errors.name = 'Full name is required.';
+    else if (name.length < 2 || name.length > 100 || !/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)) errors.name = 'Enter a valid full name.';
+    if (!prn) errors.prn = 'PRN is required.';
+    else if (!/^[A-Za-z0-9-]{3,32}$/.test(prn)) errors.prn = 'PRN must be 3–32 letters, numbers, or hyphens.';
+    if (!formData.class_course.trim()) errors.class_course = 'Please select your department / course.';
+    if (!formData.semester || !/^[1-6]$/.test(formData.semester)) errors.semester = 'Please select a semester from 1 to 6.';
+    if (!formData.gender) errors.gender = 'Please select your gender.';
+    if (!formData.date_of_birth) errors.date_of_birth = 'Date of birth is required.';
+    else if (Number.isNaN(Date.parse(formData.date_of_birth)) || new Date(`${formData.date_of_birth}T00:00:00`) > new Date()) errors.date_of_birth = 'Enter a valid date of birth that is not in the future.';
+    if (!formData.phone.trim()) errors.phone = 'Phone number is required.';
+    else if (!/^\+?[0-9().\s-]{7,20}$/.test(formData.phone.trim()) || phoneDigits.length < 7 || phoneDigits.length > 15) errors.phone = 'Enter a valid phone number with 7–15 digits.';
+    if (!formData.email.trim()) errors.email = 'Email address is required.';
+    else if (formData.email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(formData.email.trim())) errors.email = 'Enter a valid email address.';
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setError('Please correct the highlighted fields.');
+      focusFirstInvalidField(errors);
       return;
     }
     setLoading(true);
@@ -187,6 +81,11 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
       setSubmittedUsername(resReg.data?.username || '');
       toast.success('Registration successful. Please log in using your initial password.');
     } catch (err: any) {
+      const apiFieldErrors = err.response?.data?.fieldErrors;
+      if (apiFieldErrors && typeof apiFieldErrors === 'object') {
+        setFieldErrors(apiFieldErrors);
+        focusFirstInvalidField(apiFieldErrors);
+      }
       setError(getFriendlyAuthError(err, 'Registration failed. Please check your details and try again.'));
     } finally {
       setLoading(false);
@@ -234,103 +133,129 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
         <input
           id="reg-name"
           value={formData.name}
-          onChange={e => setFormData({ ...formData, name: e.target.value.toUpperCase() })}
-          className="form-input"
+          onChange={e => updateField('name', e.target.value.toUpperCase())}
+          className={fieldClass('name')}
           placeholder="Enter your full name"
           autoComplete="name"
           required
+          maxLength={100}
+          aria-invalid={Boolean(fieldErrors.name)}
         />
+        {fieldErrors.name && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.name}</p>}
       </div>
       <div>
         <label htmlFor="reg-prn" className="form-label">PRN (Permanent Register Number) *</label>
         <input
           id="reg-prn"
           value={formData.prn}
-          onChange={e => setFormData({ ...formData, prn: e.target.value })}
-          className="form-input"
+          onChange={e => updateField('prn', e.target.value)}
+          className={fieldClass('prn')}
           placeholder="Enter your PRN"
           required
+          maxLength={32}
+          aria-invalid={Boolean(fieldErrors.prn)}
         />
+        {fieldErrors.prn && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.prn}</p>}
       </div>
       <div>
         <label htmlFor="reg-dept" className="form-label">Department / Course *</label>
         <select
           id="reg-dept"
           value={formData.class_course}
-          onChange={e => setFormData({ ...formData, class_course: e.target.value })}
-          className="form-input bg-white"
+          onChange={e => updateField('class_course', e.target.value)}
+          className={`${fieldClass('class_course')} bg-white`}
           required
+          aria-invalid={Boolean(fieldErrors.class_course)}
         >
           <option value="" disabled>-- Select Department --</option>
           {DEPARTMENTS.map(d => (
             <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
           ))}
         </select>
+        {fieldErrors.class_course && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.class_course}</p>}
       </div>
       <div>
         <label htmlFor="reg-semester" className="form-label">Semester *</label>
         <select
           id="reg-semester"
           value={formData.semester}
-          onChange={e => setFormData({ ...formData, semester: e.target.value })}
-          className="form-input bg-white"
+          onChange={e => updateField('semester', e.target.value)}
+          className={`${fieldClass('semester')} bg-white`}
           required
+          aria-invalid={Boolean(fieldErrors.semester)}
         >
+          <option value="" disabled>-- Select Semester --</option>
           {SEMESTERS.map(s => (
             <option key={s} value={s.toString()}>Semester {s}</option>
           ))}
         </select>
+        {fieldErrors.semester && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.semester}</p>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="reg-gender" className="form-label">Gender</label>
+          <label htmlFor="reg-gender" className="form-label">Gender *</label>
           <select
             id="reg-gender"
             value={formData.gender}
-            onChange={e => setFormData({ ...formData, gender: e.target.value })}
-            className="form-input bg-white"
+            onChange={e => updateField('gender', e.target.value)}
+            className={`${fieldClass('gender')} bg-white`}
+            required
+            aria-invalid={Boolean(fieldErrors.gender)}
           >
-            <option value="">-- Select --</option>
+            <option value="" disabled>-- Select --</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
             <option value="other">Other</option>
           </select>
+          {fieldErrors.gender && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.gender}</p>}
         </div>
         <div>
-          <label htmlFor="reg-dob" className="form-label">Date of Birth</label>
+          <label htmlFor="reg-dob" className="form-label">Date of Birth *</label>
           <input
             id="reg-dob"
             type="date"
             value={formData.date_of_birth}
-            onChange={e => setFormData({ ...formData, date_of_birth: e.target.value })}
-            className="form-input"
+            onChange={e => updateField('date_of_birth', e.target.value)}
+            className={fieldClass('date_of_birth')}
+            max={new Date().toISOString().slice(0, 10)}
+            required
+            aria-invalid={Boolean(fieldErrors.date_of_birth)}
           />
+          {fieldErrors.date_of_birth && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.date_of_birth}</p>}
         </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="reg-phone" className="form-label">Phone</label>
+          <label htmlFor="reg-phone" className="form-label">Phone *</label>
           <input
             id="reg-phone"
             type="tel"
             value={formData.phone}
-            onChange={e => setFormData({ ...formData, phone: e.target.value })}
-            className="form-input"
+            onChange={e => updateField('phone', e.target.value)}
+            className={fieldClass('phone')}
             placeholder="Phone number"
             autoComplete="tel"
+            required
+            maxLength={20}
+            aria-invalid={Boolean(fieldErrors.phone)}
           />
+          {fieldErrors.phone && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.phone}</p>}
         </div>
         <div>
-          <label htmlFor="reg-email" className="form-label">Email</label>
+          <label htmlFor="reg-email" className="form-label">Email *</label>
           <input
             id="reg-email"
             type="email"
             value={formData.email}
-            onChange={e => setFormData({ ...formData, email: e.target.value })}
-            className="form-input"
+            onChange={e => updateField('email', e.target.value)}
+            className={fieldClass('email')}
             placeholder="Email address"
             autoComplete="email"
+            required
+            maxLength={254}
+            aria-invalid={Boolean(fieldErrors.email)}
           />
+          {fieldErrors.email && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>}
         </div>
       </div>
       <button
@@ -350,42 +275,22 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
 /* ─── Main Login page ─────────────────────────────────────────── */
 export default function Login() {
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
-  const [staffOpen, setStaffOpen] = useState(false);
   const { token, user, logout } = useAuthStore();
 
-  const routeAfterLogin = (authenticatedUser: any, navigate: any) => {
-    if (authenticatedUser.mustChangePassword) {
-      navigate('/change-password');
-      return;
-    }
-    const routes: Record<string, string> = {
-      owner: '/owner',
-      superadmin: '/superadmin',
-      admin: '/admin',
-      judge: '/judge',
-      tutor: '/tutor',
-      student: '/student',
-    };
-    navigate(routes[authenticatedUser.role] || '/');
-  };
+  if (token && user && user.role !== 'student') {
+    return <Navigate to={user.mustChangePassword ? '/change-password' : getPortalHomePath(user.role)} replace />;
+  }
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 overflow-x-clip">
+    <div className="min-h-[100dvh] overflow-x-clip bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 px-4 py-8 sm:px-6 sm:py-12">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute -right-40 -top-48 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" />
+        <div className="absolute -bottom-48 -left-40 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl" />
+      </div>
 
-      {/* ══════════════════════════════════════
-          HERO / STUDENT SECTION  (full screen)
-          ══════════════════════════════════════ */}
-      <section className="min-h-[100dvh] flex flex-col items-center justify-center p-4 py-8 relative">
-
-        {/* Background decorative blobs */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-500/10 rounded-full" />
-          <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-teal-500/10 rounded-full" />
-        </div>
-
-        <div className="relative w-full max-w-md">
+      <main className="relative mx-auto w-full max-w-2xl">
           {token && user && (
-            <div className="mb-4 p-3 rounded-xl bg-white/10 border border-white/20 text-white text-xs flex items-center justify-between gap-2 flex-wrap">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 p-3 text-xs text-white backdrop-blur-sm">
               <span>Signed in as <strong>{user.name}</strong> ({user.role})</span>
               <div className="flex items-center gap-2">
                 <Link
@@ -406,14 +311,17 @@ export default function Login() {
           )}
 
           {/* Brand header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 rounded-3xl mb-5 ring-1 ring-white/20">
-              <Award size={40} className="text-emerald-400" />
+          <header className="mb-8 text-center sm:mb-10">
+            <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30 sm:h-[4.5rem] sm:w-[4.5rem]">
+              <Award size={36} className="text-white" />
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+            <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
               TalentX
             </h1>
-            <p className="text-emerald-300/80 mt-1 text-base sm:text-lg">Sports, Arts &amp; Track &amp; Field Portal</p>
+            <p className="mt-2 text-base text-emerald-100/80 sm:text-lg">Sports, Arts &amp; Track &amp; Field Portal</p>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-300/80">
+              Sign in to manage your profile, take part in campus events, and celebrate your achievements.
+            </p>
 
             {/* Event category pills */}
             <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
@@ -427,18 +335,19 @@ export default function Login() {
                 <Zap size={11} /> Track &amp; Field
               </span>
             </div>
-          </div>
+          </header>
 
+          <div className="space-y-5">
           {/* Student login/register card */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+          <section aria-labelledby="student-card-title" className="overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-emerald-950/25">
             {/* Tabs */}
-            <div className="flex border-b border-gray-100" role="tablist" aria-label="Student authentication">
+            <div className="flex border-b border-gray-100 bg-gray-50/80" role="tablist" aria-label="Student authentication">
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'login'}
                 onClick={() => setActiveTab('login')}
-                className={`flex-1 py-4 text-sm font-semibold transition-colors flex items-center justify-center gap-2 ${
+                className={`min-h-14 flex-1 border-b-2 py-4 text-sm font-semibold transition-colors duration-200 flex items-center justify-center gap-2 ${
                   activeTab === 'login' ? 'text-emerald-600 border-b-2 border-emerald-600 bg-emerald-50/50' : 'text-gray-500 hover:bg-gray-50'
                 }`}
               >
@@ -449,7 +358,7 @@ export default function Login() {
                 role="tab"
                 aria-selected={activeTab === 'register'}
                 onClick={() => setActiveTab('register')}
-                className={`flex-1 py-4 text-sm font-semibold transition-colors flex items-center justify-center gap-2 ${
+                className={`min-h-14 flex-1 border-b-2 py-4 text-sm font-semibold transition-colors duration-200 flex items-center justify-center gap-2 ${
                   activeTab === 'register' ? 'text-emerald-600 border-b-2 border-emerald-600 bg-emerald-50/50' : 'text-gray-500 hover:bg-gray-50'
                 }`}
               >
@@ -457,113 +366,73 @@ export default function Login() {
               </button>
             </div>
 
-            <div className="p-4 sm:p-6">
+            <div className="p-5 sm:p-7">
               {activeTab === 'login' ? (
                 <>
-                  <div className="mb-6">
-                    <h2 className="text-xl font-bold text-gray-900">Student Login</h2>
-                    <p className="text-sm text-gray-500 mt-1">Access your profile, events &amp; results</p>
+                  <div className="mb-6 flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><GraduationCap size={23} /></div>
+                    <div>
+                      <h2 id="student-card-title" className="text-xl font-bold text-gray-900">Student Login</h2>
+                      <p className="mt-1 text-sm text-gray-500">Access your profile, events &amp; results</p>
+                    </div>
                   </div>
-                  <LoginForm
+                  <PortalLoginForm
+                    role="student"
                     idPrefix="student"
                     buttonClass="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800"
-                    onSuccess={routeAfterLogin}
+                    buttonLabel="Sign In as Student"
                     identifierLabel="PRN or Username"
                     identifierPlaceholder="Enter your PRN or username"
                   />
-                  <div className="mt-5 p-3 bg-emerald-50 border border-emerald-100 rounded-lg">
-                    <p className="text-xs text-emerald-800 text-center leading-relaxed">
-                      Sign in with your PRN and password (use your issued initial password for first-time login). First-time students will be prompted to set a personal password.
+                  <div className="mt-5 flex gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50 p-3.5">
+                    <Info size={16} className="mt-0.5 shrink-0 text-emerald-700" />
+                    <p className="text-xs leading-relaxed text-emerald-900">
+                      First time logging in? Your default password is 123. You will be asked to change it after your first successful login.
                     </p>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="mb-6">
-                    <h2 className="text-xl font-bold text-gray-900">Student Registration</h2>
-                    <p className="text-sm text-gray-500 mt-1">Create an account to participate in events</p>
+                  <div className="mb-6 flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700"><UserPlus size={21} /></div>
+                    <div>
+                      <h2 id="student-card-title" className="text-xl font-bold text-gray-900">Student Registration</h2>
+                      <p className="mt-1 text-sm text-gray-500">Create an account to participate in events</p>
+                    </div>
                   </div>
                   <RegisterForm onBackToLogin={() => setActiveTab('login')} />
                 </>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* Staff & Management Login pill + Verify Certificate pill */}
-          <div className="mt-6 flex flex-col items-center w-full">
-            <div className="flex flex-wrap items-center justify-center gap-3" role="group" aria-label="Additional access">
-              <button
-                type="button"
-                onClick={() => setStaffOpen((open) => !open)}
-                aria-expanded={staffOpen}
-                aria-controls="sliding-staff-login"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-semibold transition-all duration-200 ${
-                  staffOpen
-                    ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-950/40'
-                    : 'bg-white/10 hover:bg-white/15 border-white/15 text-indigo-200 hover:text-white'
-                }`}
-              >
-                <Shield size={14} className={staffOpen ? 'text-white' : 'text-indigo-300'} /> Staff &amp; Management Login
-              </button>
-              <Link
-                to="/verify-certificate"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-emerald-200 hover:text-white transition-colors"
-              >
-                <Award size={14} className="text-emerald-300" /> Verify Certificate
-              </Link>
-            </div>
-
-            {/* Unified sliding Staff & Management Login section */}
-            <div
-              id="sliding-staff-login"
-              aria-hidden={!staffOpen}
-              className={`w-full grid transition-all duration-300 ease-out ${
-                staffOpen
-                  ? 'mt-4 grid-rows-[1fr] opacity-100 translate-y-0 visible'
-                  : 'mt-0 grid-rows-[0fr] opacity-0 -translate-y-2 invisible pointer-events-none'
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-                  <div className="bg-gradient-to-r from-indigo-700 to-violet-700 px-5 py-3.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
-                        <Shield size={16} className="text-white" />
-                      </div>
-                      <div className="min-w-0">
-                        <h2 className="font-bold text-white text-sm leading-tight">Staff &amp; Management Login</h2>
-                        <p className="text-indigo-100 text-xs truncate">Admins, tutors, judges &amp; system management</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setStaffOpen(false)}
-                      aria-label="Close Staff & Management Login"
-                      className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                  <div className="p-5 sm:p-6">
-                    <LoginForm
-                      idPrefix="staff"
-                      buttonClass="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800"
-                      onSuccess={routeAfterLogin}
-                      identifierLabel="Username"
-                      identifierPlaceholder="Enter your username"
-                      validateAuthenticatedRole={getStaffPortalRejection}
-                    />
-                  </div>
+          {/* Public certificate verification entry */}
+          <section aria-labelledby="certificate-card-title" className="rounded-3xl border border-white/70 bg-white/95 p-5 shadow-xl shadow-slate-950/15 transition duration-200 hover:-translate-y-0.5 hover:shadow-emerald-950/25 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Award size={22} /></div>
+                <div>
+                  <h2 id="certificate-card-title" className="text-lg font-bold text-gray-900">Verify Certificate</h2>
+                  <p className="mt-1 max-w-2xl text-sm text-gray-600">Check the authenticity and status of a TalentX certificate using its certificate ID or verification code.</p>
                 </div>
               </div>
+              <Link to="/verify-certificate" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition duration-200 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
+                Open certificate verification <ArrowRight size={16} />
+              </Link>
             </div>
+          </section>
           </div>
 
-          <p className="text-center text-gray-400/80 text-xs mt-6">
+          <div className="mt-6 text-center">
+            <Link to="/staff" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-emerald-100 transition-colors hover:bg-white/15 hover:text-white">
+              <Users size={16} /> Staff Portal
+            </Link>
+          </div>
+
+          <footer className="mt-8 text-center text-xs text-slate-400/80">
             &copy; {new Date().getFullYear()} TalentX. All rights reserved.
-          </p>
-        </div>
-      </section>
+          </footer>
+      </main>
     </div>
   );
 }

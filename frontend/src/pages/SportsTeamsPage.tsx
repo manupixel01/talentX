@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Users, Plus, UserPlus, CheckCircle, XCircle, LogOut, Trash2, Shield, Settings2, Search } from 'lucide-react';
 import api from '../lib/api';
@@ -10,8 +10,6 @@ import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Pagination } from '../components/ui/Pagination';
 import toast from 'react-hot-toast';
-
-const DEPARTMENT_SPORT_CAPS: Record<string, number> = { football: 18, cricket: 16, volleyball: 12 };
 
 export function SportsTeamsPage() {
   const { user } = useAuthStore();
@@ -32,8 +30,8 @@ export function SportsTeamsPage() {
   const [customSport, setCustomSport] = useState('');
   const [deptCode, setDeptCode] = useState(user?.departmentCode || 'CHE');
   const [captainPrn, setCaptainPrn] = useState('');
-  const [maxMembers, setMaxMembers] = useState(15);
   const [allowLeave, setAllowLeave] = useState(true);
+  const [teamLimitDraft, setTeamLimitDraft] = useState<Record<string, number>>({});
 
   // Invite modal
   const [inviteTeam, setInviteTeam] = useState<SportsTeam | null>(null);
@@ -44,7 +42,6 @@ export function SportsTeamsPage() {
   // Edit team modal
   const [editTeam, setEditTeam] = useState<SportsTeam | null>(null);
   const [editName, setEditName] = useState('');
-  const [editMax, setEditMax] = useState(15);
   const [editAllowLeave, setEditAllowLeave] = useState(true);
   const [editCaptainPrn, setEditCaptainPrn] = useState('');
 
@@ -58,8 +55,13 @@ export function SportsTeamsPage() {
     queryFn: async () => (await api.get('/teams/sports')).data,
   });
 
+  useEffect(() => {
+    if (meta?.maxMembersBySport) setTeamLimitDraft(meta.maxMembersBySport);
+  }, [meta?.maxMembersBySport]);
+
   const selectedSport = sport === '__other__' ? customSport.trim() : sport;
-  const teamCap = DEPARTMENT_SPORT_CAPS[selectedSport.toLowerCase()];
+  const getSportLimit = (sportName: string) => meta?.maxMembersBySport?.[sportName.trim().toLowerCase()] ?? meta?.defaultMaxMembers ?? 0;
+  const selectedSportLimit = getSportLimit(selectedSport);
   const selectedDepartment = isStudent ? user?.departmentCode : isTutor ? user?.departmentCode : deptCode;
   const { data: departmentTeams } = useQuery({
     queryKey: ['teams-department-sport-check', selectedDepartment],
@@ -109,7 +111,6 @@ export function SportsTeamsPage() {
       sport: sport === '__other__' ? customSport : sport,
       department_code: isTutor ? user?.departmentCode : deptCode,
       captain_prn: isStudent ? undefined : captainPrn,
-      max_members: maxMembers,
       allow_member_leave: allowLeave,
     }),
     onSuccess: () => {
@@ -150,7 +151,6 @@ export function SportsTeamsPage() {
   const editMut = useMutation({
     mutationFn: async () => api.put(`/teams/${editTeam!.id}`, {
       name: editName,
-      max_members: editMax,
       allow_member_leave: editAllowLeave,
       captain_prn: !isStudent && editCaptainPrn.trim() ? editCaptainPrn.trim() : undefined,
     }),
@@ -160,6 +160,17 @@ export function SportsTeamsPage() {
       refreshAll();
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to update team'),
+  });
+
+  const teamLimitsMut = useMutation({
+    mutationFn: async () => api.put('/settings/team-limits', { maxMembersBySport: teamLimitDraft }),
+    onSuccess: (res) => {
+      toast.success('Sport team limits updated');
+      setTeamLimitDraft(res.data.maxMembersBySport);
+      queryClient.invalidateQueries({ queryKey: ['teams-meta'] });
+      refreshAll();
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to update team limits'),
   });
 
   const removeMemberMut = useMutation({
@@ -289,7 +300,6 @@ export function SportsTeamsPage() {
                 onClick={() => {
                   setEditTeam(team);
                   setEditName(team.name);
-                  setEditMax(team.max_members);
                   setEditAllowLeave(team.allow_member_leave);
                   setEditCaptainPrn(team.captain_prn);
                 }}
@@ -330,7 +340,6 @@ export function SportsTeamsPage() {
         <button
           type="button"
           onClick={() => {
-            setMaxMembers(DEPARTMENT_SPORT_CAPS[sport.toLowerCase()] || meta?.defaultMaxMembers || 15);
             setAllowLeave(meta?.allowTeamLeave ?? true);
             setCreateOpen(true);
           }}
@@ -339,6 +348,42 @@ export function SportsTeamsPage() {
           <Plus size={18} /> Create Team
         </button>
       </div>
+
+      {isAdmin && (
+        <section className="card space-y-4" aria-labelledby="sport-team-limits-heading">
+          <div>
+            <h3 id="sport-team-limits-heading" className="font-bold text-lg text-gray-900">Sport Team Size Limits</h3>
+            <p className="text-sm text-gray-500 mt-1">Set the maximum roster size for each sport. Existing teams and members are preserved when a limit changes.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {sportsList.map((sportName) => {
+              const key = sportName.trim().toLowerCase();
+              const currentLimit = meta?.maxMembersBySport?.[key] ?? meta?.defaultMaxMembers ?? 0;
+              return (
+                <label key={key} className="block">
+                  <span className="form-label">{sportName}</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={50}
+                    value={teamLimitDraft[key] ?? currentLimit}
+                    onChange={(e) => setTeamLimitDraft((draft) => ({ ...draft, [key]: Number(e.target.value) }))}
+                    className="form-input"
+                    aria-label={`${sportName} maximum team size`}
+                    disabled={!meta}
+                  />
+                  <span className="text-xs text-gray-500">Current maximum: {currentLimit} members</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex justify-end">
+            <button type="button" onClick={() => teamLimitsMut.mutate()} disabled={teamLimitsMut.isPending || !meta} className="btn-primary">
+              {teamLimitsMut.isPending ? 'Saving limits...' : 'Save Team Limits'}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Pending Invitations (Student) */}
       {isStudent && (myInvitations?.length ?? 0) > 0 && (
@@ -473,7 +518,6 @@ export function SportsTeamsPage() {
               <label className="form-label">Sport</label>
               <select value={sport} onChange={e => {
                 setSport(e.target.value);
-                setMaxMembers(DEPARTMENT_SPORT_CAPS[e.target.value.toLowerCase()] || meta?.defaultMaxMembers || 15);
               }} className="form-input">
                 {sportsList.map(s => <option key={s} value={s}>{s}</option>)}
                 <option value="__other__">Other Sport...</option>
@@ -487,8 +531,8 @@ export function SportsTeamsPage() {
             )}
             <div>
               <label className="form-label">Max Team Size</label>
-              <input type="number" min={2} max={teamCap || 50} value={teamCap || maxMembers} onChange={e => setMaxMembers(Number(e.target.value))} className="form-input" disabled={Boolean(teamCap)} />
-              {teamCap && <p className="text-xs text-gray-500 mt-1">Maximum roster for {selectedSport} is {teamCap} players.</p>}
+              <input type="number" value={selectedSportLimit} className="form-input bg-gray-50" readOnly aria-readonly="true" />
+              <p className="text-xs text-gray-500 mt-1">Current configured maximum for {selectedSport || 'this sport'}.</p>
             </div>
           </div>
 
@@ -575,7 +619,8 @@ export function SportsTeamsPage() {
           </div>
           <div>
             <label className="form-label">Max Team Size</label>
-            <input type="number" min={2} max={DEPARTMENT_SPORT_CAPS[editTeam?.sport.toLowerCase() || ''] || 50} value={editMax} onChange={e => setEditMax(Number(e.target.value))} className="form-input" disabled={Boolean(editTeam && DEPARTMENT_SPORT_CAPS[editTeam.sport.toLowerCase()])} />
+            <input type="number" value={editTeam ? getSportLimit(editTeam.sport) : ''} className="form-input bg-gray-50" readOnly aria-readonly="true" />
+            <p className="text-xs text-gray-500 mt-1">Sport limits are managed in the team size settings above.</p>
           </div>
           {!isStudent && (
             <div>

@@ -12,11 +12,8 @@ import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
 
 function validateJudgePassword(password: string, confirmPassword: string): string | null {
   if (!password) return 'Password is required';
-  if (password.length < 12 || password.length > 128) return 'Password must be between 12 and 128 characters';
+  if (password.length < 6 || password.length > 128) return 'Password must be between 6 and 128 characters';
   if (new TextEncoder().encode(password).length > 72) return 'Password must not exceed 72 UTF-8 bytes';
-  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-    return 'Password must include uppercase, lowercase, and numeric characters';
-  }
   if (password !== confirmPassword) return 'Passwords do not match';
   return null;
 }
@@ -137,7 +134,7 @@ function JudgeModal({ onClose, existing }: { onClose: () => void; existing?: Jud
                     className="form-input pr-10"
                     value={form.password}
                     onChange={e => setForm({...form, password: e.target.value})}
-                    placeholder="Minimum 12 characters"
+                    placeholder="Minimum 6 characters"
                     autoComplete="new-password"
                   />
                   <button
@@ -149,7 +146,7 @@ function JudgeModal({ onClose, existing }: { onClose: () => void; existing?: Jud
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">12–128 characters (max 72 bytes), including uppercase, lowercase, and a number.</p>
+                <p className="text-xs text-gray-500 mt-1">6–128 characters (max 72 bytes). Letters and numbers are both accepted.</p>
               </div>
               <div>
                 <label htmlFor="judge-modal-confirm-password" className="form-label">Confirm Password *</label>
@@ -257,7 +254,7 @@ function ResetJudgePasswordModal({ judge, onClose }: { judge: Judge; onClose: ()
                 className="form-input pr-10"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                placeholder="Minimum 12 characters"
+                placeholder="Minimum 6 characters"
                 autoComplete="new-password"
               />
               <button
@@ -269,7 +266,7 @@ function ResetJudgePasswordModal({ judge, onClose }: { judge: Judge; onClose: ()
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-            <p className="text-xs text-gray-500 mt-1">12–128 characters (max 72 bytes), including uppercase, lowercase, and a number.</p>
+            <p className="text-xs text-gray-500 mt-1">6–128 characters (max 72 bytes). Letters and numbers are both accepted.</p>
           </div>
           <div>
             <label htmlFor="reset-judge-confirm-password" className="form-label">Confirm New Password *</label>

@@ -8,6 +8,7 @@ import { promisify } from 'util';
 import { PrismaClient } from '@prisma/client';
 import { Pool, PoolConfig, types } from 'pg';
 import { hashPassword, validatePasswordStrength } from '../lib/security';
+import { DEFAULT_TEAM_MAX_MEMBERS, DEFAULT_TEAM_MAX_MEMBERS_BY_SPORT, DEFAULT_TEAM_SPORTS } from '../lib/sportsRules';
 
 // Return PostgreSQL DATE (OID 1082) as 'YYYY-MM-DD' strings without local timezone shift.
 types.setTypeParser(1082, (val: string) => val);
@@ -291,23 +292,10 @@ export function initDB(): Promise<void> {
     );
 
     const defaultSettings: Array<{ key: string; value: string }> = [
-      { key: 'default_team_max_members', value: '15' },
+      { key: 'default_team_max_members', value: String(DEFAULT_TEAM_MAX_MEMBERS) },
+      { key: 'team_max_members_by_sport', value: JSON.stringify(DEFAULT_TEAM_MAX_MEMBERS_BY_SPORT) },
       { key: 'allow_team_leave', value: 'true' },
-      {
-        key: 'supported_sports',
-        value: JSON.stringify([
-          'Football',
-          'Cricket',
-          'Volleyball',
-          'Basketball',
-          'Badminton',
-          'Table Tennis',
-          'Kabaddi',
-          'Throwball',
-          'Chess',
-          'Athletics Relay',
-        ]),
-      },
+      { key: 'supported_sports', value: JSON.stringify(DEFAULT_TEAM_SPORTS) },
       { key: 'academic_year', value: '2026-2027' },
     ];
 

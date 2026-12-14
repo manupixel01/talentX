@@ -93,6 +93,10 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     prn: 'prnguard01',
     semester: 1,
     class_course: 'TSTAI',
+    gender: 'female',
+    date_of_birth: '2004-02-03',
+    phone: '5551234567',
+    email: 'self.reg.dup@example.test',
   });
   assert.equal(dupReg.status, 409);
 

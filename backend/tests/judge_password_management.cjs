@@ -68,11 +68,8 @@ test('admin-controlled judge password creation, strength validation, hashing, lo
   const invalidPasswords = [
     undefined,
     '',
-    'Short@123',
-    'alllowercase12',
-    'ALLUPPERCASE12',
-    'NoDigitsHereAtAll',
-    '123456789012',
+    '12345',
+    'abcde',
     'A'.repeat(73),
   ];
 
@@ -90,7 +87,7 @@ test('admin-controlled judge password creation, strength validation, hashing, lo
   }
 
   // Valid admin-created judge account
-  const initPw = 'JudgeInitial@2026';
+  const initPw = 'student1';
   const createRes = await request('/judges', {
     method: 'POST',
     token: admin.token,
@@ -108,7 +105,7 @@ test('admin-controlled judge password creation, strength validation, hashing, lo
   assertNoSecretsInPayload(createRes.data, [initPw]);
 
   // Superadmin can also create judge with initial password
-  const saInitPw = 'SuperSetJudge@2026';
+  const saInitPw = 'abcdef';
   const saCreateRes = await request('/judges', {
     method: 'POST',
     token: superadmin.token,
@@ -212,7 +209,7 @@ test('admin/superadmin password reset preserves assignments, invalidates old ses
   assert.ok(myEventsBefore.data.some((e) => e.id === eventId));
 
   // Weak passwords must fail reset
-  for (const bad of ['', 'short', 'nouppercase123', 'NOLOWERCASE123', 'NoDigitsAtAllHere']) {
+  for (const bad of ['', 'short', 'abcde']) {
     const badReset = await request(`/judges/${judgeId}/reset-password`, {
       method: 'POST',
       token: admin.token,
@@ -230,7 +227,7 @@ test('admin/superadmin password reset preserves assignments, invalidates old ses
   assert.equal(missingReset.status, 404);
 
   // Admin resets judge password via POST /:id/reset-password
-  const resetPw1 = 'ResetJudgePass1@2026';
+  const resetPw1 = '123456';
   const resetRes1 = await request(`/judges/${judgeId}/reset-password`, {
     method: 'POST',
     token: admin.token,
@@ -258,7 +255,7 @@ test('admin/superadmin password reset preserves assignments, invalidates old ses
   assert.ok(myEventsAfter1.data.some((e) => e.id === eventId), 'Judge event assignment must survive password reset');
 
   // Superadmin changes judge password via PUT /:id/password
-  const resetPw2 = 'SuperResetJudge2@2026';
+  const resetPw2 = 'abcdef';
   const resetRes2 = await request(`/judges/${judgeId}/password`, {
     method: 'PUT',
     token: superadmin.token,
@@ -283,7 +280,7 @@ test('admin/superadmin password reset preserves assignments, invalidates old ses
     body: {},
   });
   assert.equal(authMissingRes.status, 400);
-  const resetPw3 = 'AuthRouteReset3@2026';
+  const resetPw3 = 'student1';
   const authResetRes = await request(`/auth/admin-reset-password/${judgeUserId}`, {
     method: 'POST',
     token: admin.token,

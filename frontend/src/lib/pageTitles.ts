@@ -3,7 +3,11 @@ const APP_NAME = 'TalentX';
 const EXACT_TITLES: Record<string, string> = {
   '/': 'Login',
   '/login': 'Login',
+  '/staff': 'Staff Portal',
   '/tutor/login': 'Tutor Login',
+  '/judge/login': 'Judge Login',
+  '/admin/login': 'Admin Login',
+  '/superadmin/login': 'Superadmin Login',
   '/change-password': 'Change Password',
   '/verify-certificate': 'Verify Certificate',
 };

@@ -39,7 +39,7 @@ export default function JudgeLayout() {
 
   const handleLogout = async () => {
     try { await api.post('/auth/logout'); } catch {}
-    logout(); toast.success('Logged out'); navigate('/login');
+    logout(); toast.success('Logged out'); navigate('/judge/login');
   };
 
   const navItems = [

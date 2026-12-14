@@ -83,7 +83,7 @@ test('department team caps, one active team per department/sport, and division-s
       body: { name: `CHE ${sport}`, sport, department_code: 'CHE', captain_prn: roster[0].prn, max_members: 50 },
     });
     assert.equal(created.status, 201, JSON.stringify(created.data));
-    assert.equal(created.data.max_members, cap, `${sport} must use its fixed roster cap`);
+    assert.equal(created.data.max_members, cap, `${sport} must use its configured default roster cap`);
     teamIds.set(sport, created.data.id);
 
     const duplicate = await request('/teams', {
@@ -101,12 +101,50 @@ test('department team caps, one active team per department/sport, and division-s
   }
 
   const footballTeamId = teamIds.get('Football');
-  const reduceBelowInvites = await request(`/teams/${footballTeamId}`, { method: 'PUT', token: admin, body: { max_members: 17 } });
-  assert.equal(reduceBelowInvites.status, 400, 'a team limit cannot be reduced below accepted plus invited players');
+  const studentAdminAttempt = await request('/settings/team-limits', {
+    method: 'PUT', token: await studentToken(roster[20]), body: { maxMembersBySport: { football: 17 } },
+  });
+  assert.equal(studentAdminAttempt.status, 403, 'students cannot edit sport team limits');
+  const lowered = await request('/settings/team-limits', {
+    method: 'PUT', token: admin, body: { maxMembersBySport: { Football: 15 } },
+  });
+  assert.equal(lowered.status, 200, JSON.stringify(lowered.data));
+  assert.equal(lowered.data.maxMembersBySport.football, 15);
+  const storedLimit = await prisma.systemSetting.findUnique({ where: { key: 'team_max_members_by_sport' } });
+  assert.equal(JSON.parse(storedLimit.value).football, 15, 'sport limit changes must persist in the database');
+  const reducedTeam = await request(`/teams/${footballTeamId}`, { token: admin });
+  assert.equal(reducedTeam.data.max_members, 15);
+  assert.equal(reducedTeam.data.member_count + reducedTeam.data.pending_count, 18, 'reducing a limit must preserve existing roster and invitations');
+  const blockedWhileOverLimit = await request(`/teams/${footballTeamId}/invite`, {
+    method: 'POST', token: admin, body: { prn: roster[19].prn },
+  });
+  assert.equal(blockedWhileOverLimit.status, 409, 'an over-limit team cannot invite more members');
   const accept = await request(`/teams/${footballTeamId}/respond`, {
     method: 'POST', token: await studentToken(roster[1]), body: { action: 'accept' },
   });
-  assert.equal(accept.status, 200, JSON.stringify(accept.data));
+  assert.equal(accept.status, 409, 'pending invitation acceptance is blocked if the team is over the reduced limit');
+
+  const raised = await request('/settings/team-limits', {
+    method: 'PUT', token: admin, body: { maxMembersBySport: { football: 19 } },
+  });
+  assert.equal(raised.status, 200);
+  const concurrentInvites = await Promise.all([
+    request(`/teams/${footballTeamId}/invite`, { method: 'POST', token: admin, body: { prn: roster[18].prn } }),
+    request(`/teams/${footballTeamId}/invite`, { method: 'POST', token: admin, body: { prn: roster[19].prn } }),
+  ]);
+  assert.equal(concurrentInvites.filter((result) => result.status === 201).length, 1, 'concurrent invites must not exceed the latest configured limit');
+  assert.equal(concurrentInvites.filter((result) => result.status === 409).length, 1);
+  const acceptedAtLatestLimit = await request(`/teams/${footballTeamId}/respond`, {
+    method: 'POST', token: await studentToken(roster[1]), body: { action: 'accept' },
+  });
+  assert.equal(acceptedAtLatestLimit.status, 200, 'an invitation can be accepted when it was counted in the current limit');
+
+  const invalidLimit = await request('/settings/team-limits', {
+    method: 'PUT', token: admin, body: { maxMembersBySport: { football: 1 } },
+  });
+  assert.equal(invalidLimit.status, 400, 'team limits must satisfy server-side range validation');
+  const meta = await request('/teams/sports', { token: admin });
+  assert.equal(meta.data.maxMembersBySport.football, 19, 'team metadata exposes the current configured size');
   const crossDepartmentInvite = await request(`/teams/${footballTeamId}/invite`, { method: 'POST', token: admin, body: { prn: ceStudent.prn } });
   assert.equal(crossDepartmentInvite.status, 403);
   const ceTeam = await request('/teams', {
@@ -114,6 +152,7 @@ test('department team caps, one active team per department/sport, and division-s
     body: { name: 'CE Football', sport: 'Football', department_code: 'CE', captain_prn: ceStudent.prn },
   });
   assert.equal(ceTeam.status, 201, 'the one-team limit is scoped to each department');
+  assert.equal(ceTeam.data.max_members, 19, 'new teams use the latest configured sport limit');
 
   const categoriesRes = await request('/categories', { token: admin });
   assert.equal(categoriesRes.status, 200);

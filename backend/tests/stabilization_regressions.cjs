@@ -253,6 +253,10 @@ test('certificate RBAC isolation, registration deadline/no-duplicate-group rows,
   assert.equal(storedNotifs[0].link, null);
 
   // Pending invitations reserve roster spots, so invite both available places before either accepts.
+  const configuredTableTennisCap = await rawRequest('/settings/team-limits', {
+    method: 'PUT', token: admin, body: { maxMembersBySport: { 'table tennis': 3 } },
+  });
+  assert.equal(configuredTableTennisCap.status, 200, JSON.stringify(configuredTableTennisCap.data));
   const teamRes = await rawRequest('/teams', {
     method: 'POST',
     token: stuAToken,

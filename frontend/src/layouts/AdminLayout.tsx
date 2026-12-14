@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { LogOut, LayoutDashboard, Users, UserCog, UserRound, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, ShieldCheck, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { getPortalLoginPath } from '../lib/portalAuth';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
 import { lazyNamed } from '../lib/lazyNamed';
@@ -53,7 +54,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
     try { await api.post('/auth/logout'); } catch {}
     logout();
     toast.success('Logged out successfully');
-    navigate('/login');
+    navigate(getPortalLoginPath(role));
   };
 
   const navItems = [

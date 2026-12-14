@@ -77,6 +77,9 @@ test('department sports teams, PRN invites, tournaments, event registrations, no
   const tokCe1 = await completePasswordChange(await login(sCe1.username, '123'), '123', 'StudentTest@12345');
   const tokMe1 = await completePasswordChange(await login(sMe1.username, '123'), '123', 'StudentTest@12345');
 
+  const configuredFootballCap = await request('/settings/team-limits', 'PUT', { maxMembersBySport: { football: 2 } }, admin);
+  assert.equal(configuredFootballCap.status, 200, JSON.stringify(configuredFootballCap.data));
+
   const teamCheRes = await request('/teams', 'POST', { name: 'CHE United', sport: 'Football', max_members: 2, allow_member_leave: true }, tokChe1);
   assert.equal(teamCheRes.status, 201, JSON.stringify(teamCheRes.data));
   const teamCheId = teamCheRes.data.id;
@@ -113,9 +116,11 @@ test('department sports teams, PRN invites, tournaments, event registrations, no
   assert.equal((await request(`/teams/${teamCheId}/leave`, 'POST', undefined, tokChe2)).status, 200);
   assert.equal((await request(`/teams/${teamCheId}/invite`, 'POST', { prn: 'PRNCHE002' }, tokChe1)).status, 201);
   assert.equal((await request(`/teams/${teamCheId}/respond`, 'POST', { action: 'accept' }, tokChe2)).status, 200);
-  assert.equal((await request(`/teams/${teamCheId}`, 'PUT', { max_members: 5, allow_member_leave: false }, tokChe1)).status, 200);
+  assert.equal((await request(`/teams/${teamCheId}`, 'PUT', { max_members: 5 }, tokChe1)).status, 403);
+  assert.equal((await request(`/teams/${teamCheId}`, 'PUT', { allow_member_leave: false }, tokChe1)).status, 200);
   assert.equal((await request(`/teams/${teamCheId}/leave`, 'POST', undefined, tokChe2)).status, 403);
 
+  assert.equal((await request('/settings/team-limits', 'PUT', { maxMembersBySport: { football: 3 } }, admin)).status, 200);
   assert.equal((await request(`/teams/${teamCheId}/invite`, 'POST', { prn: 'PRNCHE003' }, tokChe1)).status, 201);
   assert.equal((await request(`/teams/${teamCheId}/respond`, 'POST', { action: 'accept' }, tokChe3)).status, 200);
   assert.equal((await request(`/teams/${teamCheId}/members/${s3.id}`, 'DELETE', undefined, tokChe1)).status, 200);

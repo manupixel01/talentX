@@ -77,7 +77,7 @@ export default function TutorAccountPage({ section = 'profile' }: { section?: 'p
     </form>}
     {tab === 'password' && <form className="card space-y-4 max-w-xl" onSubmit={e => {
       e.preventDefault();
-      if (passwords.newPassword.length < 12 || passwords.newPassword.length > 128) return toast.error('New password must be between 12 and 128 characters');
+      if (passwords.newPassword.length < 6 || passwords.newPassword.length > 128) return toast.error('New password must be between 6 and 128 characters');
       if (new TextEncoder().encode(passwords.newPassword).length > 72) return toast.error('New password must not exceed 72 UTF-8 bytes');
       if (passwords.newPassword === passwords.currentPassword) return toast.error('New password must differ from current password');
       if (passwords.newPassword !== passwords.confirm) return toast.error('Passwords do not match');
@@ -85,7 +85,7 @@ export default function TutorAccountPage({ section = 'profile' }: { section?: 'p
     }}>
       <h3 className="font-semibold">Change Password</h3>
       <div><label htmlFor="tutor-current-pw" className="form-label">Current password</label><input id="tutor-current-pw" required type="password" autoComplete="current-password" className="form-input" value={passwords.currentPassword} onChange={e => setPasswords({ ...passwords, currentPassword: e.target.value })}/></div>
-      <div><label htmlFor="tutor-new-pw" className="form-label">New password (minimum 12 characters)</label><input id="tutor-new-pw" required minLength={12} maxLength={128} type="password" autoComplete="new-password" className="form-input" value={passwords.newPassword} onChange={e => setPasswords({ ...passwords, newPassword: e.target.value })}/></div>
+      <div><label htmlFor="tutor-new-pw" className="form-label">New password (minimum 6 characters)</label><input id="tutor-new-pw" required minLength={6} maxLength={128} type="password" autoComplete="new-password" className="form-input" value={passwords.newPassword} onChange={e => setPasswords({ ...passwords, newPassword: e.target.value })}/></div>
       <div><label htmlFor="tutor-confirm-pw" className="form-label">Confirm new password</label><input id="tutor-confirm-pw" required type="password" autoComplete="new-password" className="form-input" value={passwords.confirm} onChange={e => setPasswords({ ...passwords, confirm: e.target.value })}/></div>
       <button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={changePassword.isPending}><KeyRound size={16}/> {changePassword.isPending ? 'Updating...' : 'Change Password'}</button>
     </form>}

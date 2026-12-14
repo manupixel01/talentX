@@ -19,7 +19,7 @@ const router = Router();
 
 function parseOptionalDate(val: any): Date | null {
   if (!val || typeof val !== 'string' || !val.trim()) return null;
-  const s = val.trim().slice(0, 10);
+  const s = val.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const [y, m, d] = s.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -161,40 +161,81 @@ router.post('/login', async (req: any, res: Response) => {
 });
 
 router.post('/register', async (req: any, res: Response) => {
-  let { name, prn, admission_number, class_course, division, semester, gender, date_of_birth, phone, email } = req.body || {};
+  const body = req.body || {};
+  const requiredFields = ['name', 'prn', 'class_course', 'semester', 'gender', 'date_of_birth', 'phone', 'email'];
+  const fieldErrors: Record<string, string> = {};
+  for (const field of requiredFields) {
+    const value = body[field];
+    if ((typeof value !== 'string' && typeof value !== 'number') || !String(value).trim()) {
+      fieldErrors[field] = `${field.replace(/_/g, ' ')} is required`;
+    }
+  }
+  if (Object.keys(fieldErrors).length) {
+    const firstError = Object.values(fieldErrors)[0];
+    return res.status(400).json({ error: firstError, fieldErrors });
+  }
 
-  if (!name || !prn) return res.status(400).json({ error: 'Name and PRN are required' });
-  if (typeof name !== 'string' || typeof prn !== 'string') return res.status(400).json({ error: 'Name and PRN must be text' });
+  const name = String(body.name).trim();
+  const cleanName = name.toUpperCase();
+  const cleanPrn = String(body.prn).trim();
+  const deptCode = String(body.class_course).trim().toUpperCase();
+  const cleanGender = String(body.gender).trim().toLowerCase();
+  const cleanPhone = String(body.phone).trim();
+  const cleanEmail = String(body.email).trim().toLowerCase();
+  const cleanAdmissionNumber = typeof body.admission_number === 'string' ? body.admission_number.trim() : '';
+  const cleanDivision = typeof body.division === 'string' ? body.division.trim() : '';
+  const rawDateOfBirth = String(body.date_of_birth).trim();
+  const parsedDateOfBirth = parseOptionalDate(rawDateOfBirth);
+  const rawSemester = String(body.semester).trim();
+  const semInt = /^\d+$/.test(rawSemester) ? Number(rawSemester) : NaN;
+
+  if (name.length < 2 || name.length > 100 || !/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)) {
+    fieldErrors.name = 'Enter a valid full name (2–100 letters, spaces, apostrophes, periods, or hyphens)';
+  }
+  if (!/^[A-Za-z0-9-]{3,32}$/.test(cleanPrn)) {
+    fieldErrors.prn = 'PRN must be 3–32 alphanumeric characters or hyphens';
+  }
+  if (!/^[A-Za-z0-9]{2,12}$/.test(deptCode)) {
+    fieldErrors.class_course = 'Select a valid department / course';
+  }
+  if (!Number.isInteger(semInt) || semInt < 1 || semInt > 6) {
+    fieldErrors.semester = 'Semester must be between 1 and 6';
+  }
+  if (!['male', 'female', 'other'].includes(cleanGender)) {
+    fieldErrors.gender = 'Select a valid gender';
+  }
+  if (!parsedDateOfBirth || rawDateOfBirth > new Date().toISOString().slice(0, 10)) {
+    fieldErrors.date_of_birth = 'Enter a valid date of birth that is not in the future';
+  }
+  const phoneDigits = cleanPhone.replace(/\D/g, '');
+  if (!/^\+?[0-9().\s-]{7,20}$/.test(cleanPhone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+    fieldErrors.phone = 'Enter a valid phone number with 7–15 digits';
+  }
+  if (cleanEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    fieldErrors.email = 'Enter a valid email address';
+  }
+  if (Object.keys(fieldErrors).length) {
+    return res.status(400).json({ error: Object.values(fieldErrors)[0], fieldErrors });
+  }
 
   try {
     const setting = await prisma.systemSetting.findUnique({ where: { key: 'allow_student_self_register' } });
     if (setting?.value === 'false') return res.status(403).json({ error: 'Self registration is disabled' });
-
-    const cleanName = name.trim().toUpperCase();
-    const cleanPrn = prn.trim();
-    if (!/^[A-Za-z0-9-]{3,32}$/.test(cleanPrn)) {
-      return res.status(400).json({ error: 'PRN must be 3–32 alphanumeric characters or hyphens' });
-    }
-    const semInt = parseInt(semester, 10);
-    if (isNaN(semInt) || semInt < 1 || semInt > 6) {
-      return res.status(400).json({ error: 'Semester must be between 1 and 6' });
-    }
 
     const existingPrn = await prisma.student.findFirst({
       where: { prn: { equals: cleanPrn, mode: 'insensitive' } },
       select: { id: true },
     });
     if (existingPrn) {
-      return res.status(409).json({ error: `A student with PRN "${cleanPrn}" is already registered` });
+      const message = `A student with PRN "${cleanPrn}" is already registered`;
+      return res.status(409).json({ error: message, fieldErrors: { prn: message } });
     }
 
-    const deptCode = typeof class_course === 'string' && class_course.trim() ? class_course.trim().toUpperCase() : '';
-    const officialDept = deptCode
-      ? (await prisma.department.findUnique({ where: { code: deptCode }, select: { code: true, name: true } })) ||
-        DEPARTMENTS.find((d) => d.code === deptCode)
-      : DEPARTMENTS[0];
+    const officialDept =
+      (await prisma.department.findUnique({ where: { code: deptCode }, select: { code: true, name: true } })) ||
+      DEPARTMENTS.find((d) => d.code === deptCode);
     if (!officialDept) {
-      return res.status(400).json({ error: 'Select a valid department' });
+      return res.status(400).json({ error: 'Select a valid department / course', fieldErrors: { class_course: 'Select a valid department / course' } });
     }
     const { branchCode, branchName } = getBranchClassification(officialDept.code, semInt);
     const initialPassword = '123';
@@ -202,6 +243,18 @@ router.post('/register', async (req: any, res: Response) => {
     const year = new Date().getFullYear();
 
     const username = await prisma.$transaction(async (tx) => {
+      // Serialize self-registrations using the same email so concurrent requests cannot duplicate it.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${cleanEmail}))::text AS email_lock`;
+      const existingEmail = await tx.student.findFirst({
+        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existingEmail) {
+        const duplicateEmailError: any = new Error('A student with this email address is already registered');
+        duplicateEmailError.code = 'DUPLICATE_STUDENT_EMAIL';
+        throw duplicateEmailError;
+      }
+
       const chest_number = await generateChestNumber(officialDept.code, semInt, tx);
       const baseUsername = cleanName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
       const tempUsername = `__pending_${randomUUID()}`;
@@ -235,19 +288,19 @@ router.post('/register', async (req: any, res: Response) => {
           user_id: createdUser.id,
           student_id: studentId,
           prn: cleanPrn,
-          admission_number: admission_number || null,
+          admission_number: cleanAdmissionNumber || null,
           name: cleanName,
           department_code: officialDept.code,
           department_name: officialDept.name,
           branch_code: branchCode,
           branch_name: branchName,
-          class_course: class_course || null,
-          division: division || null,
+          class_course: deptCode,
+          division: cleanDivision || null,
           semester: semInt,
-          gender: gender || null,
-          date_of_birth: parseOptionalDate(date_of_birth),
-          phone: phone || null,
-          email: email || null,
+          gender: cleanGender,
+          date_of_birth: parsedDateOfBirth,
+          phone: cleanPhone,
+          email: cleanEmail,
           chest_number,
         },
       });
@@ -261,8 +314,18 @@ router.post('/register', async (req: any, res: Response) => {
       username,
     });
   } catch (e: any) {
+    if (e?.code === 'DUPLICATE_STUDENT_EMAIL') {
+      return res.status(409).json({ error: e.message, fieldErrors: { email: e.message } });
+    }
     if (isUniqueViolation(e)) {
-      return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
+      const target = Array.isArray(e?.meta?.target) ? e.meta.target.join(' ') : String(e?.meta?.target || '');
+      const field = /email/i.test(target) ? 'email' : /admission_number/i.test(target) ? 'admission_number' : 'prn';
+      const message = field === 'email'
+        ? 'A student with this email address is already registered'
+        : field === 'prn'
+          ? `A student with PRN "${cleanPrn}" is already registered`
+          : 'A student with this admission number is already registered';
+      return res.status(409).json({ error: message, fieldErrors: { [field]: message } });
     }
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }

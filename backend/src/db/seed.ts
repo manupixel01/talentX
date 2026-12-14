@@ -1,5 +1,5 @@
 import { prisma, OFFICIAL_DEPARTMENTS } from './database';
-import { generateTemporaryPassword, hashPasswordSync } from '../lib/security';
+import { generateTemporaryPassword, hashPasswordSync, validatePasswordStrength } from '../lib/security';
 
 export async function seed(): Promise<void> {
   console.log('Seeding PostgreSQL database...');
@@ -15,9 +15,8 @@ export async function seed(): Promise<void> {
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
       throw new Error('INITIAL_SUPERADMIN_USERNAME is required and must be 3-32 characters (letters, numbers, dot, underscore or hyphen)');
     }
-    if (password.length < 16 || Buffer.byteLength(password, 'utf8') > 72) {
-      throw new Error('INITIAL_SUPERADMIN_PASSWORD is required and must be 16-72 UTF-8 bytes');
-    }
+    const passwordError = validatePasswordStrength(password);
+    if (passwordError) throw new Error(`INITIAL_SUPERADMIN_PASSWORD ${passwordError.toLowerCase()}`);
     if (name.length < 2 || name.length > 100) {
       throw new Error('INITIAL_SUPERADMIN_NAME must be between 2 and 100 characters');
     }

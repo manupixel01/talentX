@@ -59,11 +59,11 @@ test('student creation & import set hashed initial password 123, enforce first-l
   assert.equal(
     (await request('/auth/change-password', 'POST', {
       currentPassword: tutorCreate.data.temporary_password,
-      newPassword: 'TutorInitial@2026',
+      newPassword: 'abcdef',
     }, tutorTemp.data.token)).status,
     200
   );
-  const tutorToken = (await login('initpw_tutor_che', 'TutorInitial@2026')).data.token;
+  const tutorToken = (await login('initpw_tutor_che', 'abcdef')).data.token;
 
   // 1. Admin creates a student — no temporary_password returned, custom password payload ignored, DB stores hashed '123'
   const adminStuRes = await request('/students', 'POST', {
@@ -167,13 +167,40 @@ test('student creation & import set hashed initial password 123, enforce first-l
   assert.equal(loginPageSrc.includes('temporary_password'), false);
 
   // 9. Public student self-registration (/api/auth/register) sets hashed '123', must_change_password=true, and exposes no password
-  const selfReg = await request('/auth/register', 'POST', {
+  const validSelfRegistration = {
     name: 'Public Reg Student',
     prn: 'PUBREG-2026',
     class_course: 'CHE',
     semester: 1,
     gender: 'male',
-  });
+    date_of_birth: '2005-04-12',
+    phone: '+1 (555) 123-4567',
+    email: 'public.reg.student@example.test',
+  };
+  const requiredFields = ['name', 'prn', 'class_course', 'semester', 'gender', 'date_of_birth', 'phone', 'email'];
+  for (const field of requiredFields) {
+    const missing = { ...validSelfRegistration };
+    delete missing[field];
+    const rejected = await request('/auth/register', 'POST', missing);
+    assert.equal(rejected.status, 400, `Expected missing ${field} to be rejected`);
+    assert.ok(rejected.data.fieldErrors?.[field], `Expected field-specific error for ${field}`);
+  }
+  for (const [field, value] of Object.entries({ name: '   ', prn: '   ', class_course: '  ', semester: '  ', gender: '  ', date_of_birth: '  ', phone: '  ', email: '  ' })) {
+    const rejected = await request('/auth/register', 'POST', { ...validSelfRegistration, [field]: value });
+    assert.equal(rejected.status, 400, `Expected whitespace-only ${field} to be rejected`);
+  }
+  for (const [field, value] of Object.entries({
+    prn: 'invalid prn',
+    email: 'not-an-email',
+    phone: '1234',
+    date_of_birth: '2035-01-01',
+  })) {
+    const rejected = await request('/auth/register', 'POST', { ...validSelfRegistration, [field]: value });
+    assert.equal(rejected.status, 400, `Expected invalid ${field} to be rejected`);
+    assert.ok(rejected.data.fieldErrors?.[field], `Expected field-specific error for invalid ${field}`);
+  }
+
+  const selfReg = await request('/auth/register', 'POST', validSelfRegistration);
   assert.equal(selfReg.status, 201, JSON.stringify(selfReg.data));
   assert.equal(selfReg.data.temporary_password, undefined);
   assert.equal(selfReg.data.password, undefined);
@@ -183,12 +210,20 @@ test('student creation & import set hashed initial password 123, enforce first-l
 
   // Duplicate PRN check remains preserved on self-registration
   const dupSelfReg = await request('/auth/register', 'POST', {
+    ...validSelfRegistration,
     name: 'Public Reg Student Dup',
     prn: 'PUBREG-2026',
-    class_course: 'CHE',
-    semester: 1,
   });
   assert.equal(dupSelfReg.status, 409);
+
+  const dupEmailReg = await request('/auth/register', 'POST', {
+    ...validSelfRegistration,
+    name: 'Public Reg Student Email Duplicate',
+    prn: 'PUBREG-EMAIL-DUP',
+    email: validSelfRegistration.email.toUpperCase(),
+  });
+  assert.equal(dupEmailReg.status, 409);
+  assert.ok(dupEmailReg.data.fieldErrors?.email);
 
   const selfUser = (
     await pool.query("SELECT id, password_hash, must_change_password, approval_status, is_active FROM users WHERE username = $1", [
@@ -217,7 +252,12 @@ test('student creation & import set hashed initial password 123, enforce first-l
     assert.equal(blocked.data.code, 'MUST_CHANGE_PASSWORD');
   }
 
-  const selfNewPw = 'SelfRegUpdated#2026';
+  assert.equal(
+    (await request('/auth/change-password', 'POST', { currentPassword: '123', newPassword: 'abcde' }, selfFirstLogin.data.token)).status,
+    400,
+    'Passwords shorter than 6 characters must be rejected'
+  );
+  const selfNewPw = 'student1';
   assert.equal(
     (await request('/auth/change-password', 'POST', { currentPassword: '123', newPassword: selfNewPw }, selfFirstLogin.data.token)).status,
     200

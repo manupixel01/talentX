@@ -389,7 +389,11 @@ test('security helpers enforce bcrypt cost 12, strong validation, and unique tem
   assert.ok(pw1.length >= 12);
   assert.equal(validatePasswordStrength(pw1), null);
   assert.ok(validatePasswordStrength('123'));
-  assert.ok(validatePasswordStrength('Admin@123'));
+  assert.ok(validatePasswordStrength('abcde'));
+  assert.equal(validatePasswordStrength('123456'), null);
+  assert.equal(validatePasswordStrength('student1'), null);
+  assert.equal(validatePasswordStrength('abcdef'), null);
+  assert.equal(validatePasswordStrength('Admin@123'), null);
   assert.ok(validatePasswordStrength('A'.repeat(129)));
   const hashed = await hashPassword(pw1);
   assert.ok(hashed.startsWith('$2a$12$') || hashed.startsWith('$2b$12$'));

@@ -22,8 +22,8 @@ export function ChangePassword() {
       setError('Current password is required.');
       return;
     }
-    if (newPw.length < 12 || newPw.length > 128) {
-      setError('Password must be between 12 and 128 characters.');
+    if (newPw.length < 6 || newPw.length > 128) {
+      setError('Password must be between 6 and 128 characters.');
       return;
     }
     if (new TextEncoder().encode(newPw).length > 72) {
@@ -62,7 +62,7 @@ export function ChangePassword() {
           <div className="p-2 bg-emerald-100 text-emerald-600 rounded-lg"><KeyRound size={24} /></div>
           <div>
             <h2 className="text-2xl font-bold">Change Password</h2>
-            <p className="text-xs text-gray-500">Minimum 12 characters</p>
+            <p className="text-xs text-gray-500">Minimum 6 characters</p>
           </div>
         </div>
         {error && (
@@ -102,9 +102,9 @@ export function ChangePassword() {
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 className="form-input pr-10"
-                placeholder="Min 12 characters"
+                placeholder="Min 6 characters"
                 autoComplete="new-password"
-                minLength={12}
+                minLength={6}
                 required
               />
               <button

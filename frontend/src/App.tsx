@@ -4,9 +4,13 @@ import { useAuthStore } from './store/authStore';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
 import { lazyNamed } from './lib/lazyNamed';
 import { getPageTitle } from './lib/pageTitles';
+import api from './lib/api';
+import { getPortalHomePath } from './lib/portalAuth';
 
 const Login = lazy(() => import('./pages/Login'));
 const TutorLogin = lazy(() => import('./pages/TutorLogin'));
+const RoleLoginPage = lazy(() => import('./pages/RoleLoginPage'));
+const StaffPortalPage = lazy(() => import('./pages/StaffPortalPage'));
 const ForcePasswordChange = lazy(() => import('./pages/ForcePasswordChange'));
 const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
 const JudgeLayout = lazy(() => import('./layouts/JudgeLayout'));
@@ -81,7 +85,11 @@ function PrivateRoute({
   redirectTo?: string;
 }) {
   const { token, user } = useAuthStore();
+  const sessionVerified = useAuthStore(state => state.sessionVerified);
   const location = useLocation();
+  if (token && !sessionVerified) {
+    return <RouteFallback />;
+  }
   if (!token || !user || !VALID_ROLES.has(user.role)) {
     return <Navigate to={redirectTo} replace />;
   }
@@ -89,14 +97,42 @@ function PrivateRoute({
     return <Navigate to="/change-password" replace />;
   }
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to={`/${user.role}`} replace />;
+    return <Navigate to={getPortalHomePath(user.role)} replace />;
   }
   return <>{children}</>;
 }
 
 export default function App() {
-  const { token, user } = useAuthStore();
-  const hasValidSession = Boolean(token && user && VALID_ROLES.has(user.role));
+  const { token, user, sessionVerified, login, logout, setSessionVerified } = useAuthStore();
+  const hasValidSession = Boolean(token && user && sessionVerified && VALID_ROLES.has(user.role));
+
+  useEffect(() => {
+    if (!token) {
+      if (!sessionVerified) setSessionVerified(true);
+      return;
+    }
+    if (sessionVerified) return;
+
+    let active = true;
+    api.get('/auth/me')
+      .then(({ data }) => {
+        if (!active) return;
+        if (!data?.id || !VALID_ROLES.has(data.role)) {
+          logout();
+          return;
+        }
+        // Refresh any locally stored role from the backend-verified session identity.
+        login(token, data);
+      })
+      .catch(() => {
+        if (active) logout();
+      })
+      .finally(() => {
+        if (active) setSessionVerified(true);
+      });
+
+    return () => { active = false; };
+  }, [token, sessionVerified, login, logout, setSessionVerified]);
 
   return (
     <AppErrorBoundary>
@@ -104,30 +140,35 @@ export default function App() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/staff" element={<StaffPortalPage />} />
+          <Route path="/judge/login" element={<RoleLoginPage role="judge" />} />
+          <Route path="/admin/login" element={<RoleLoginPage role="admin" />} />
+          <Route path="/superadmin/login" element={<RoleLoginPage role="superadmin" />} />
+          <Route path="/owner/login" element={<Navigate to="/login" replace />} />
           <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
           <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
           <Route path="/change-password" element={<ForcePasswordChange />} />
 
           <Route path="/owner/*" element={
-            <PrivateRoute allowedRoles={['owner']}>
+            <PrivateRoute allowedRoles={['owner']} redirectTo="/login">
               <AdminLayout role="owner" />
             </PrivateRoute>
           } />
 
           <Route path="/superadmin/*" element={
-            <PrivateRoute allowedRoles={['superadmin', 'owner']}>
+            <PrivateRoute allowedRoles={['superadmin']} redirectTo="/superadmin/login">
               <AdminLayout role="superadmin" />
             </PrivateRoute>
           } />
 
           <Route path="/admin/*" element={
-            <PrivateRoute allowedRoles={['admin', 'superadmin', 'owner']}>
+            <PrivateRoute allowedRoles={['admin', 'superadmin']} redirectTo="/admin/login">
               <AdminLayout role="admin" />
             </PrivateRoute>
           } />
 
           <Route path="/judge/*" element={
-            <PrivateRoute allowedRoles={['judge']}>
+            <PrivateRoute allowedRoles={['judge']} redirectTo="/judge/login">
               <JudgeLayout />
             </PrivateRoute>
           } />
@@ -148,7 +189,7 @@ export default function App() {
 
           <Route path="/" element={
             hasValidSession ? (
-              <Navigate to={user!.mustChangePassword ? '/change-password' : `/${user!.role}`} replace />
+              <Navigate to={user!.mustChangePassword ? '/change-password' : getPortalHomePath(user!.role)} replace />
             ) : (
               <Navigate to="/login" replace />
             )
