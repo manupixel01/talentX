@@ -7,7 +7,7 @@ import { authenticateToken, requireStudentManager, requireStudent } from '../mid
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, formatChestNumber, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { invalidateCachePrefix } from '../lib/cache';
-import { generateTemporaryPassword, hashPassword } from '../lib/security';
+import { hashPassword } from '../lib/security';
 import {
   deleteStudentPhoto,
   isManagedStudentPhoto,
@@ -904,8 +904,7 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
     if (req.user.role === 'tutor' && student.department_code !== req.user.departmentCode) {
       return res.status(403).json({ error: 'You can only manage students in your assigned department' });
     }
-    const temporaryPassword = generateTemporaryPassword();
-    const hash = await hashPassword(temporaryPassword);
+    const hash = await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD);
     await prisma.$transaction([
       prisma.user.update({
         where: { id: student.user_id },
@@ -919,7 +918,7 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
       prisma.session.deleteMany({ where: { user_id: student.user_id } }),
     ]);
     await logAction(req.user.id, 'UPDATE', 'users', student.user_id.toString(), 'Reset student password');
-    res.json({ success: true, temporary_password: temporaryPassword });
+    res.json({ success: true });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }

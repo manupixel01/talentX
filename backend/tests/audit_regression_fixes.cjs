@@ -142,10 +142,10 @@ test('duplicate score submit returns 409, certificates include PRN internally bu
   assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'POST', token: s2Tok })).status, 201);
   assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'DELETE', token: s2Tok })).status, 200);
   assert.equal(
-    (await request(`/registrations/event/${ev1Id}/student/${s2Res.data.id}`, {
+    (await request(`/registrations/withdrawals/${ev1Id}/${s2Res.data.id}`, {
       method: 'PUT',
       token: admin,
-      body: { status: 'withdrawn' },
+      body: { decision: 'approve' },
     })).status,
     200
   );

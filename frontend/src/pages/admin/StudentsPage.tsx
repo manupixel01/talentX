@@ -358,7 +358,6 @@ export function StudentsPage() {
   const [bulkActive, setBulkActive] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [confirmResetId, setConfirmResetId] = useState<Student | null>(null);
-  const [issuedCreds, setIssuedCreds] = useState<{ title: string; name: string; username: string; chest_number?: string; temporary_password: string } | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Student | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
@@ -388,19 +387,9 @@ export function StudentsPage() {
 
   const resetPasswordMut = useMutation({
     mutationFn: (id: number) => api.post(`/students/${id}/reset-password`),
-    onSuccess: (res) => {
-      const target = confirmResetId;
-      toast.success('Temporary password generated. Student must change password on next login.');
+    onSuccess: () => {
+      toast.success('Password reset successfully. Default password: 123');
       setConfirmResetId(null);
-      if (res.data?.temporary_password) {
-        setIssuedCreds({
-          title: 'Temporary Password Generated',
-          name: target?.name || 'Student',
-          username: res.data.username || target?.username || target?.prn || '',
-          chest_number: target?.chest_number,
-          temporary_password: res.data.temporary_password,
-        });
-      }
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
   });
@@ -727,41 +716,13 @@ export function StudentsPage() {
         </form>
       </Modal>
 
-      <Modal isOpen={!!issuedCreds} onClose={() => setIssuedCreds(null)} title={issuedCreds?.title || 'Temporary Credentials'} size="sm">
-        {issuedCreds && (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600">
-              Share these one-time credentials privately with <strong>{issuedCreds.name}</strong>. They will be required to set a new password upon signing in.
-            </p>
-            <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 space-y-1.5 text-sm font-mono">
-              <div><span className="text-gray-500 font-sans">PRN / Username:</span> <strong>{issuedCreds.username}</strong></div>
-              {issuedCreds.chest_number && <div><span className="text-gray-500 font-sans">Chest #:</span> <strong>{formatChestNumber(issuedCreds.chest_number)}</strong></div>}
-              <div><span className="text-gray-500 font-sans">Temporary Password:</span> <strong className="text-emerald-700 select-all">{issuedCreds.temporary_password}</strong></div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  await navigator.clipboard?.writeText(`Username: ${issuedCreds.username}\nTemporary Password: ${issuedCreds.temporary_password}`);
-                  toast.success('Credentials copied to clipboard');
-                }}
-                className="btn-secondary"
-              >
-                Copy
-              </button>
-              <button type="button" onClick={() => setIssuedCreds(null)} className="btn-primary">Done</button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
       <ConfirmDialog
         isOpen={!!confirmResetId}
         onClose={() => setConfirmResetId(null)}
         onConfirm={() => confirmResetId && resetPasswordMut.mutate(confirmResetId.id)}
         title="Reset Student Password"
-        message={`Generate a new unique temporary password for ${confirmResetId?.name}? Any active sessions for this student will be signed out and they must change their password on next login.`}
-        confirmLabel="Generate Temporary Password"
+        message={`Reset ${confirmResetId?.name}'s password to the default password 123? Their active sessions will be signed out and they must change it on next login.`}
+        confirmLabel="Reset Password"
         variant="warning"
         isLoading={resetPasswordMut.isPending}
       />

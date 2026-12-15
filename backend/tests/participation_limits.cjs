@@ -271,10 +271,10 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
 
   // Admin approves withdrawal -> slot IS released
   assert.equal(
-    (await request(`/registrations/event/${artsIndIds[0]}/student/${stuA.id}`, {
+    (await request(`/registrations/withdrawals/${artsIndIds[0]}/${stuA.id}`, {
       method: 'PUT',
       token: admin,
-      body: { status: 'withdrawn' },
+      body: { decision: 'approve' },
     })).status,
     200
   );

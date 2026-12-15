@@ -23,6 +23,7 @@ export function StudentAccountApprovalsPage() {
       toast.success(vars.status === 'approved' ? 'Student account approved' : 'Student request rejected');
       qc.invalidateQueries({ queryKey: ['student-account-approvals'] });
       qc.invalidateQueries({ queryKey: ['students'] });
+      qc.invalidateQueries({ queryKey: ['pending-counts'] });
     },
     onError: (e: any) => toast.error(e.response?.data?.error || 'Could not update request'),
   });

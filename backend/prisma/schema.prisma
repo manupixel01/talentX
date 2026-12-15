@@ -261,6 +261,11 @@ model EventRegistration {
   registered_at   DateTime @default(now()) @db.Timestamptz(6)
   status          String   @default("registered")
   approval_status String   @default("approved")
+  withdrawal_reason       String?
+  withdrawal_requested_at DateTime? @db.Timestamptz(6)
+  withdrawal_decided_by   Int?
+  withdrawal_decided_at   DateTime? @db.Timestamptz(6)
+  rejection_reason        String?
   created_at      DateTime @default(now()) @db.Timestamptz(6)
   updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
@@ -273,6 +278,7 @@ model EventRegistration {
   @@index([student_id, status, approval_status], map: "idx_event_regs_student_status")
   @@index([registered_at], map: "idx_event_regs_registered_at")
   @@index([group_reg_id], map: "idx_event_regs_group_reg")
+  @@index([status, withdrawal_requested_at], map: "idx_event_regs_withdrawal_pending")
   @@map("event_registrations")
 }
 

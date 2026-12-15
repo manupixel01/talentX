@@ -81,6 +81,8 @@ test('security and complete competition workflow', async () => {
   const cert = { studentId: people[0].student_id, eventId: 1, certType: 'first' };
   assert.equal((await request('/certificates', 'POST', cert, admin)).status, 201);
   assert.equal((await request('/certificates', 'POST', cert, admin)).status, 409);
+  const studentResetTarget = await pool.query("SELECT s.id, u.username FROM students s JOIN users u ON u.id = s.user_id WHERE u.username = 'student001'");
+  assert.equal((await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', {}, judge)).status, 403);
   assert.equal((await request('/auth/logout', 'POST', {}, judge)).status, 200);
   assert.equal((await request('/scores/event/1/judge', 'GET', undefined, judge)).status, 401);
 
@@ -88,15 +90,15 @@ test('security and complete competition workflow', async () => {
   await pool.query("UPDATE users SET is_active = false WHERE username = 'judge1'");
   assert.equal((await request('/scores/event/1/judge', 'GET', undefined, judge)).status, 401);
 
-  const studentResetTarget = await pool.query("SELECT s.id, u.username FROM students s JOIN users u ON u.id = s.user_id WHERE u.username = 'student001'");
   const stuReset = await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', {}, admin);
   assert.equal(stuReset.status, 200);
-  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: stuReset.data.temporary_password });
+  assert.deepEqual(stuReset.data, { success: true });
+  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: '123' });
   assert.equal(stuFirst.status, 200);
   assert.equal(stuFirst.data.user.mustChangePassword, 1);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 403);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: stuReset.data.temporary_password,
+    currentPassword: '123',
     newPassword: 'StudentFirst@1234',
   }, stuFirst.data.token)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 200);

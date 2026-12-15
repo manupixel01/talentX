@@ -29,6 +29,27 @@ test('frontend chest formatter preserves assigned identifiers and strips exactly
   assert.equal(formatChestNumber(undefined), '');
 });
 
+test('pending count badges hide zero, expose accessible counts, and cap visible counts at 99+', () => {
+  const { getPendingBadge } = loadTypeScriptExports('../src/lib/pendingBadge.ts');
+  assert.equal(getPendingBadge(0), null);
+  assert.deepEqual(getPendingBadge(5), { text: '5', ariaLabel: '5 pending' });
+  assert.deepEqual(getPendingBadge(99), { text: '99', ariaLabel: '99 pending' });
+  assert.deepEqual(getPendingBadge(143), { text: '99+', ariaLabel: '143 pending' });
+});
+
+test('admin pending counts refresh on focus and after approval decisions', () => {
+  const read = (relativePath) => fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), relativePath), 'utf8');
+  const hook = read('../src/hooks/usePendingCounts.ts');
+  const approvals = read('../src/pages/admin/StudentAccountApprovalsPage.tsx');
+  const withdrawals = read('../src/pages/admin/WithdrawalRequestsPage.tsx');
+  assert.match(hook, /queryKey: \['pending-counts'\]/);
+  assert.match(hook, /refetchInterval: 30_000/);
+  assert.match(hook, /refetchOnWindowFocus: true/);
+  assert.match(approvals, /queryKey: \['pending-counts'\]/);
+  assert.match(withdrawals, /queryKey: \['pending-counts'\]/);
+  assert.match(withdrawals, /queryKey: \['withdrawal-requests'\]/);
+});
+
 test('profile photo validation checks file size, MIME type, and matching extension', () => {
   const { validateProfilePhotoFile, PROFILE_PHOTO_MAX_BYTES } = loadTypeScriptExports('../src/lib/studentPhotoValidation.ts');
   const file = (name, type, size) => ({ name, type, size });

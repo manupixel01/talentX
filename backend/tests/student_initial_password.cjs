@@ -151,15 +151,44 @@ test('student creation & import set hashed initial password 123, enforce first-l
   assert.equal(secondLogin.data.user.mustChangePassword, 0);
   assert.equal((await request('/dashboard', 'GET', undefined, secondLogin.data.token)).status, 200);
 
+  const resetPath = `/students/${adminStuRes.data.id}/reset-password`;
+  assert.equal((await request(resetPath, 'POST')).status, 401);
+  const studentResetAttempt = await request(resetPath, 'POST', {}, secondLogin.data.token);
+  assert.equal(studentResetAttempt.status, 403);
+
+  const resetResponse = await request(resetPath, 'POST', {}, adminToken);
+  assert.equal(resetResponse.status, 200);
+  assert.deepEqual(resetResponse.data, { success: true });
+  assert.equal(JSON.stringify(resetResponse.data).includes('temporary_password'), false);
+  assert.equal(JSON.stringify(resetResponse.data).includes('123'), false);
+
+  const resetUser = (await pool.query('SELECT password_hash, must_change_password FROM users WHERE id = $1', [adminStuUser.id])).rows[0];
+  assert.notEqual(resetUser.password_hash, '123');
+  assert.equal(await bcrypt.compare('123', resetUser.password_hash), true);
+  assert.equal(resetUser.must_change_password, true);
+  assert.equal((await request('/auth/me', 'GET', undefined, secondLogin.data.token)).status, 401);
+  assert.equal((await login('INITPW-ADM1', newPassword)).status, 401);
+
+  const resetLogin = await login('INITPW-ADM1', '123');
+  assert.equal(resetLogin.status, 200);
+  assert.equal(resetLogin.data.user.mustChangePassword, 1);
+  assert.equal((await request('/events', 'GET', undefined, resetLogin.data.token)).status, 403);
+  assert.equal((await request('/auth/change-password', 'POST', {
+    currentPassword: '123',
+    newPassword: 'StudentAfterReset@1234',
+  }, resetLogin.data.token)).status, 200);
+
   // 7. Re-running initDB() must not overwrite existing student password
   await initDB();
-  assert.equal((await login('INITPW-ADM1', newPassword)).status, 200);
+  assert.equal((await login('INITPW-ADM1', 'StudentAfterReset@1234')).status, 200);
   assert.equal((await login('INITPW-ADM1', '123')).status, 401);
 
   // 8. Frontend StudentsPage & Login RegisterForm have no temporary-password display UI during creation or self-registration
   const studentsPageSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/StudentsPage.tsx'), 'utf8');
   assert.equal(studentsPageSrc.includes('Student Created — Temporary Credentials'), false);
   assert.equal(studentsPageSrc.includes('student_temporary_passwords'), false);
+  assert.match(studentsPageSrc, /Password reset successfully\. Default password: 123/);
+  assert.equal(studentsPageSrc.includes('temporary_password'), false);
 
   const loginPageSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
   assert.equal(loginPageSrc.includes('Copy Credentials'), false);

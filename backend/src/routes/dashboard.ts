@@ -1,12 +1,43 @@
 import express from 'express';
 import { prisma, pool, formatDateOnly, isRosterLockedError } from '../db/database';
-import { authenticateToken, requireStudent } from '../middleware/auth';
+import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import analyticsRouter from './analytics';
 import { TRACK_CATEGORY_SQL } from '../lib/sportsRules';
+import { getCached, setCached } from '../lib/cache';
 
 const router = express.Router();
 router.use('/admin-analytics', analyticsRouter);
+
+router.get('/pending-counts', authenticateToken, requireAdmin, async (_req, res) => {
+  const cacheKey = 'dashboard:pending-counts';
+  const cached = getCached<{ studentAccountRequests: number; withdrawalRequests: number; total: number }>(cacheKey);
+  if (cached) return res.json(cached);
+  try {
+    const [studentRequests, withdrawalRequests] = await Promise.all([
+      pool.query(`
+        SELECT COUNT(*)::int AS count
+        FROM users u
+        JOIN students s ON s.user_id = u.id
+        WHERE u.role = 'student' AND u.approval_status = 'pending'
+      `),
+      pool.query(`
+        SELECT COUNT(*)::int AS count
+        FROM event_registrations
+        WHERE status = 'withdrawal_pending'
+      `),
+    ]);
+    const studentAccountRequests = Number(studentRequests.rows[0]?.count || 0);
+    const withdrawals = Number(withdrawalRequests.rows[0]?.count || 0);
+    res.json(setCached(cacheKey, {
+      studentAccountRequests,
+      withdrawalRequests: withdrawals,
+      total: studentAccountRequests + withdrawals,
+    }, 5000));
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 router.get('/', authenticateToken, async (req: any, res) => {
   try {

@@ -41,6 +41,15 @@ test('immediate event registration without admin approval end-to-end', async () 
 
   const admin = await login('admin1', 'Admin@123');
   const judge = await login('judge1', 'Judge@123');
+  assert.equal((await request('/dashboard/pending-counts')).status, 401);
+  assert.equal((await request('/dashboard/pending-counts', 'GET', undefined, judge)).status, 403);
+  const initialCounts = await request('/dashboard/pending-counts', 'GET', undefined, admin);
+  assert.equal(initialCounts.status, 200);
+  assert.equal(initialCounts.data.total, initialCounts.data.studentAccountRequests + initialCounts.data.withdrawalRequests);
+  assert.equal(typeof initialCounts.data.studentAccountRequests, 'number');
+  assert.equal(typeof initialCounts.data.withdrawalRequests, 'number');
+  const pendingAccountDbCount = await pool.query(`SELECT COUNT(*)::int AS count FROM users u JOIN students s ON s.user_id=u.id WHERE u.role='student' AND u.approval_status='pending'`);
+  assert.equal(initialCounts.data.studentAccountRequests, pendingAccountDbCount.rows[0].count);
 
   // Seed judge contact details so requireJudge passes
   await pool.query("UPDATE judges SET email='judge1@example.test', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
@@ -275,11 +284,63 @@ test('immediate event registration without admin approval end-to-end', async () 
   );
   const wEvId = wEvCreate.data.id;
   assert.equal((await request(`/registrations/event/${wEvId}`, 'POST', {}, stu1Token)).status, 201);
-  assert.equal((await request(`/registrations/event/${wEvId}`, 'DELETE', undefined, stu1Token)).status, 200);
+  assert.equal((await request(`/registrations/event/${wEvId}`, 'DELETE', { reason: 'Schedule conflict' }, stu1Token)).status, 200);
+  const pendingList = await request('/registrations/withdrawals', 'GET', undefined, admin);
+  assert.equal(pendingList.status, 200);
+  assert.equal(pendingList.data.data.some((row) => row.event_id === wEvId && row.student_id === studentRows[0].student_id && row.reason === 'Schedule conflict'), true);
+  const countAfterRequest = await request('/dashboard/pending-counts', 'GET', undefined, admin);
+  assert.equal(countAfterRequest.data.withdrawalRequests, initialCounts.data.withdrawalRequests + 1);
+  const adminWithdrawalNotice = await pool.query(`SELECT type, message FROM notifications WHERE user_id=(SELECT id FROM users WHERE username='admin1') AND type='withdrawal_requested' AND entity_id=$1`, [`${wEvId}-${studentRows[0].student_id}`]);
+  assert.equal(adminWithdrawalNotice.rows.length, 1);
+  assert.match(adminWithdrawalNotice.rows[0].message, /requested withdrawal from Withdrawal Flow Solo/);
+  assert.equal((await request('/registrations/withdrawals', 'GET', undefined, stu1Token)).status, 403);
+  assert.equal((await request(`/registrations/withdrawals/${wEvId}/${studentRows[0].student_id}`, 'PUT', { decision: 'reject' }, admin)).status, 400);
+  assert.equal((await request(`/registrations/event/${wEvId}/student/${studentRows[0].student_id}`, 'PUT', { status: 'withdrawn' }, admin)).status, 409);
   assert.equal(
-    (await request(`/registrations/event/${wEvId}/student/${studentRows[0].student_id}`, 'PUT', { status: 'withdrawn' }, admin)).status,
+    (await request(`/registrations/withdrawals/${wEvId}/${studentRows[0].student_id}`, 'PUT', { decision: 'approve' }, admin)).status,
     200
   );
+  const registrationState = await pool.query(`SELECT status, withdrawal_reason, withdrawal_requested_at, withdrawal_decided_by, withdrawal_decided_at FROM event_registrations WHERE event_id=$1 AND student_id=$2`, [wEvId, studentRows[0].student_id]);
+  assert.equal(registrationState.rows[0].status, 'withdrawn');
+  assert.equal(registrationState.rows[0].withdrawal_reason, 'Schedule conflict');
+  assert.equal(Number(registrationState.rows[0].withdrawal_decided_by), Number((await pool.query("SELECT id FROM users WHERE username='admin1'")).rows[0].id));
+  assert.ok(registrationState.rows[0].withdrawal_requested_at);
+  assert.ok(registrationState.rows[0].withdrawal_decided_at);
+  const approveAudit = await pool.query(`SELECT user_id, event_id, action, details FROM audit_logs WHERE entity_type='event_registration' AND entity_id=$1 AND action='WITHDRAWAL_APPROVE'`, [`${wEvId}-${studentRows[0].student_id}`]);
+  assert.equal(approveAudit.rows.length, 1);
+  assert.match(approveAudit.rows[0].details, /approve/i);
+  const approvedNotice = await pool.query(`SELECT type FROM notifications WHERE user_id=$1 AND type='withdrawal_approved' AND entity_id=$2`, [studentRows[0].user_id, `${wEvId}-${studentRows[0].student_id}`]);
+  assert.equal(approvedNotice.rows.length, 1);
+  assert.equal((await request('/dashboard/pending-counts', 'GET', undefined, admin)).data.withdrawalRequests, initialCounts.data.withdrawalRequests);
+  assert.equal((await request(`/registrations/withdrawals/${wEvId}/${studentRows[0].student_id}`, 'PUT', { decision: 'approve' }, admin)).status, 409);
+
   // Freed capacity allows Student 2 to register immediately
   assert.equal((await request(`/registrations/event/${wEvId}`, 'POST', {}, stu2Token)).status, 201);
+  assert.equal((await request(`/registrations/event/${wEvId}`, 'DELETE', { reason: 'Unable to attend' }, stu2Token)).status, 200);
+  const rejection = await request(`/registrations/withdrawals/${wEvId}/${studentRows[1].student_id}`, 'PUT', { decision: 'reject', reason: 'Event capacity needed' }, admin);
+  assert.equal(rejection.status, 200);
+  const rejectedReg = await pool.query(`SELECT status, rejection_reason FROM event_registrations WHERE event_id=$1 AND student_id=$2`, [wEvId, studentRows[1].student_id]);
+  assert.equal(rejectedReg.rows[0].status, 'registered');
+  assert.equal(rejectedReg.rows[0].rejection_reason, 'Event capacity needed');
+  const rejectedNotice = await pool.query(`SELECT type, message FROM notifications WHERE user_id=$1 AND type='withdrawal_rejected' AND entity_id=$2`, [studentRows[1].user_id, `${wEvId}-${studentRows[1].student_id}`]);
+  assert.equal(rejectedNotice.rows.length, 1);
+  assert.match(rejectedNotice.rows[0].message, /Event capacity needed/);
+  const rejectAudit = await pool.query(`SELECT user_id, event_id, correction_reason FROM audit_logs WHERE entity_type='event_registration' AND entity_id=$1 AND action='WITHDRAWAL_REJECT'`, [`${wEvId}-${studentRows[1].student_id}`]);
+  assert.equal(rejectAudit.rows.length, 1);
+  assert.equal(rejectAudit.rows[0].correction_reason, 'Event capacity needed');
+  assert.equal((await request(`/registrations/withdrawals/${wEvId}/${studentRows[1].student_id}`, 'PUT', { decision: 'approve' }, admin)).status, 409);
+
+  const wEv2 = await request('/events', 'POST', {
+    name: 'Withdrawal Bulk Flow', category_id: categoryId, group_size: 1, max_participants: 2,
+    date: '2026-12-26', time: '09:00', venue: 'Field', status: 'upcoming',
+  }, admin);
+  const wEv2Id = wEv2.data.id;
+  assert.equal((await request(`/registrations/event/${wEv2Id}`, 'POST', {}, stu3Token)).status, 201);
+  assert.equal((await request(`/registrations/event/${wEv2Id}`, 'DELETE', {}, stu3Token)).status, 200);
+  const bulkResult = await request('/registrations/withdrawals/bulk', 'POST', { items: [
+    { eventId: wEv2Id, studentId: studentRows[2].student_id, decision: 'approve' },
+    { eventId: wEv2Id, studentId: 999999, decision: 'approve' },
+  ] }, admin);
+  assert.equal(bulkResult.status, 200);
+  assert.deepEqual([bulkResult.data.successCount, bulkResult.data.failureCount], [1, 1]);
 });

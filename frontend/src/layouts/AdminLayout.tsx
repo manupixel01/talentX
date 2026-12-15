@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, LayoutDashboard, Users, UserCog, UserRound, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, ShieldCheck, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
+import { LogOut, LayoutDashboard, Users, UserCog, UserRound, UserMinus, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, ShieldCheck, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { getPortalLoginPath } from '../lib/portalAuth';
 import toast from 'react-hot-toast';
@@ -9,6 +9,8 @@ import { lazyNamed } from '../lib/lazyNamed';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { NotificationBell } from '../components/NotificationBell';
+import { usePendingCounts } from '../hooks/usePendingCounts';
+import { getPendingBadge } from '../lib/pendingBadge';
 
 const AdminDashboard = lazyNamed(() => import('../pages/admin/Dashboard'), 'AdminDashboard');
 const StudentsPage = lazyNamed(() => import('../pages/admin/StudentsPage'), 'StudentsPage');
@@ -31,6 +33,7 @@ const AdminAccountPage = lazyNamed(() => import('../pages/admin/AccountPage'), '
 const OwnerRolesPage = lazyNamed(() => import('../pages/owner/OwnerRolesPage'), 'OwnerRolesPage');
 const InstructionsPage = lazyNamed(() => import('../pages/InstructionsPage'), 'InstructionsPage');
 const StudentAccountApprovalsPage = lazyNamed(() => import('../pages/admin/StudentAccountApprovalsPage'), 'StudentAccountApprovalsPage');
+const WithdrawalRequestsPage = lazyNamed(() => import('../pages/admin/WithdrawalRequestsPage'), 'WithdrawalRequestsPage');
 const SportsTeamsPage = lazyNamed(() => import('../pages/SportsTeamsPage'), 'SportsTeamsPage');
 const TournamentsPage = lazyNamed(() => import('../pages/TournamentsPage'), 'TournamentsPage');
 const NotificationsPage = lazyNamed(() => import('../pages/NotificationsPage'), 'NotificationsPage');
@@ -45,6 +48,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
+  const { data: pendingCounts } = usePendingCounts();
   useEffect(() => { setMoreOpen(false); }, [location.pathname]);
   const base = `/${role}`;
   const isOwner = role === 'owner';
@@ -61,6 +65,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
     { to: `${base}`, label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: `${base}/students`, label: 'Students', icon: Users },
     { to: `${base}/student-approvals`, label: 'Student Account Requests', icon: UserCog },
+    { to: `${base}/withdrawals`, label: 'Withdrawal Requests', icon: UserMinus },
     { to: `${base}/instructions`, label: 'Instructions', icon: BookOpen },
     ...(isOwner ? [{ to: `${base}/owner-roles`, label: 'Superadmins & Admins', icon: ShieldCheck }] : []),
     ...(isSuperAdmin ? [{ to: `${base}/admins`, label: 'Admins', icon: UserCog }] : []),
@@ -88,6 +93,14 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
   const primaryMobileItems = [navItems[0], navItems[1], navItems.find(item => item.label === 'Events')!, navItems.find(item => item.label === 'Registrations')!];
   const moreMobileItems = navItems.filter(item => !primaryMobileItems.includes(item));
   const isMoreRoute = moreMobileItems.some(item => location.pathname === item.to || location.pathname.startsWith(item.to + '/'));
+  const getPendingCount = (label: string) => label === 'Student Account Requests'
+    ? pendingCounts?.studentAccountRequests || 0
+    : label === 'Withdrawal Requests' ? pendingCounts?.withdrawalRequests || 0 : 0;
+  const PendingBadge = ({ label }: { label: string }) => {
+    const badge = getPendingBadge(getPendingCount(label));
+    if (!badge) return null;
+    return <span aria-label={badge.ariaLabel} className="ml-auto shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{badge.text}</span>;
+  };
 
   const Sidebar = () => (
     <div className="flex flex-col h-full bg-gray-900 text-white">
@@ -109,6 +122,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
             >
             <item.icon size={18} />
             <span>{item.label}</span>
+            <PendingBadge label={item.label} />
           </NavLink>
         ))}
       </nav>
@@ -147,6 +161,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
             <Route path="instructions" element={<InstructionsPage />} />
             <Route path="students" element={<StudentsPage />} />
             <Route path="student-approvals" element={<StudentAccountApprovalsPage />} />
+            <Route path="withdrawals" element={<WithdrawalRequestsPage />} />
             <Route path="students/:id" element={<StudentDetail />} />
             {isSuperAdmin && <Route path="admins" element={<AdminsPage />} />}
             <Route path="tutors" element={<TutorsPage />} />
@@ -185,7 +200,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
                 {moreMobileItems.map(item => (
                   <NavLink key={item.to} to={item.to} onClick={closeMore}
                     className={({ isActive }) => `flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium transition-colors ${isActive ? 'bg-indigo-50 text-indigo-800' : 'bg-gray-50 text-gray-700 hover:bg-gray-100'}`}>
-                    <item.icon size={19} className="shrink-0" /><span className="min-w-0 break-words leading-tight">{item.label}</span>
+                    <item.icon size={19} className="shrink-0" /><span className="min-w-0 break-words leading-tight">{item.label}</span><PendingBadge label={item.label} />
                   </NavLink>
                 ))}
                 <button onClick={handleLogout} className="flex items-center gap-2.5 rounded-xl p-3 text-sm font-medium bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors">

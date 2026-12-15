@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { prisma, pool, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
+import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { JWT_SECRET } from '../config';
 import {
@@ -378,6 +379,7 @@ router.put('/student-approval-requests/:userId', authenticateToken, requireAdmin
       String(target.id),
       `Student account ${status}`
     );
+    invalidateCachePrefix('dashboard:pending-counts');
     res.json({
       success: true,
       message: status === 'approved' ? 'Student account approved' : 'Student registration rejected',

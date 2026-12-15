@@ -3,12 +3,200 @@ import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
-import { createNotification, getStudentUserId } from '../lib/notifications';
+import { createNotification, notifyUsers } from '../lib/notifications';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
 import { getEventGender } from '../lib/sportsRules';
 
 const router = express.Router();
+
+type WithdrawalDecision = 'approve' | 'reject';
+
+async function decideWithdrawal(eventId: number, studentId: number, decision: WithdrawalDecision, reason: string | null, actorId: number) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{
+      id: number;
+      student_id: number;
+      event_id: number;
+      status: string;
+      student_name: string;
+      user_id: number;
+      event_name: string;
+    }>>(Prisma.sql`
+      SELECT er.id, er.student_id, er.event_id, er.status,
+             s.name AS student_name, s.user_id, e.name AS event_name
+      FROM event_registrations er
+      JOIN students s ON s.id = er.student_id
+      JOIN events e ON e.id = er.event_id
+      WHERE er.event_id = ${eventId} AND er.student_id = ${studentId}
+      FOR UPDATE OF er
+    `);
+    const registration = rows[0];
+    if (!registration) return { status: 404 as const, error: 'Registration not found' };
+    if (registration.status !== 'withdrawal_pending') {
+      return { status: 409 as const, error: 'Request already handled' };
+    }
+
+    const nextStatus = decision === 'approve' ? 'withdrawn' : 'registered';
+    const decidedAt = new Date();
+    await tx.eventRegistration.update({
+      where: { student_id_event_id: { student_id: studentId, event_id: eventId } },
+      data: {
+        status: nextStatus,
+        withdrawal_decided_by: actorId,
+        withdrawal_decided_at: decidedAt,
+        rejection_reason: decision === 'reject' ? reason : null,
+      },
+    });
+    await logAction(actorId, `withdrawal_${decision}`, 'event_registration', `${eventId}-${studentId}`,
+      `Student ${studentId} withdrawal ${decision} for event ${eventId}${reason ? `; reason: ${reason}` : ''}`, tx, {
+        eventId,
+        reason: reason || undefined,
+        changeData: { student_id: studentId, event_id: eventId, old_status: 'withdrawal_pending', new_status: nextStatus },
+      });
+    return { status: 200 as const, registration, nextStatus };
+  });
+}
+
+async function notifyWithdrawalDecision(outcome: any, eventId: number, studentId: number, decision: WithdrawalDecision, reason: string | null) {
+  if (outcome.status !== 200) return;
+  await createNotification({
+    userId: outcome.registration.user_id,
+    type: decision === 'approve' ? 'withdrawal_approved' : 'withdrawal_rejected',
+    title: decision === 'approve' ? 'Withdrawal Approved' : 'Withdrawal Rejected',
+    message: decision === 'approve'
+      ? `Your withdrawal request for ${outcome.registration.event_name} was approved.`
+      : `Your withdrawal request for ${outcome.registration.event_name} was rejected. Reason: ${reason}`,
+    link: '/student/registrations',
+    entityType: 'event_registration',
+    entityId: `${eventId}-${studentId}`,
+  });
+}
+
+function validateWithdrawalDecision(decision: any, rawReason: any): { decision?: WithdrawalDecision; reason?: string | null; error?: string } {
+  if (decision !== 'approve' && decision !== 'reject') return { error: 'Decision must be approve or reject' };
+  if (rawReason !== undefined && (typeof rawReason !== 'string' || rawReason.trim().length > 300)) {
+    return { error: 'Reason must be 300 characters or fewer' };
+  }
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (decision === 'reject' && reason.length < 5) return { error: 'A rejection reason of at least 5 characters is required' };
+  return { decision, reason: reason || null };
+}
+
+async function sendAdminWithdrawalRequest(studentName: string, eventName: string, eventId: number, studentId: number) {
+  const admins = await pool.query(`SELECT id FROM users WHERE role IN ('admin','superadmin','owner') AND is_active = true`);
+  await notifyUsers(admins.rows.map((row) => Number(row.id)), {
+    type: 'withdrawal_requested',
+    title: 'Withdrawal Request',
+    message: `${studentName} requested withdrawal from ${eventName}`,
+    link: '/admin/withdrawals',
+    entityType: 'event_registration',
+    entityId: `${eventId}-${studentId}`,
+  });
+}
+
+router.get('/withdrawals', authenticateToken, requireAdmin, async (req, res) => {
+  const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '20'), 10) || 20));
+  const conditions = [`er.status = 'withdrawal_pending'`];
+  const params: any[] = [];
+  const addFilter = (condition: (placeholder: string) => string, value: unknown) => {
+    params.push(value);
+    conditions.push(condition(`$${params.length}`));
+  };
+
+  if (req.query.event_id !== undefined && req.query.event_id !== '') {
+    const eventId = Number(req.query.event_id);
+    if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'Invalid event_id' });
+    addFilter((p) => `er.event_id = ${p}`, eventId);
+  }
+  if (req.query.department) {
+    const department = String(req.query.department).trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,16}$/.test(department)) return res.status(400).json({ error: 'Invalid department' });
+    addFilter((p) => `s.department_code = ${p}`, department);
+  }
+  if (req.query.semester !== undefined && req.query.semester !== '') {
+    const semester = Number(req.query.semester);
+    if (!Number.isInteger(semester) || semester < 1 || semester > 6) return res.status(400).json({ error: 'Invalid semester' });
+    addFilter((p) => `s.semester = ${p}`, semester);
+  }
+  if (req.query.search) {
+    const search = `%${String(req.query.search).trim().slice(0, 100)}%`;
+    addFilter((p) => `(s.name ILIKE ${p} OR s.prn ILIKE ${p} OR e.name ILIKE ${p})`, search);
+  }
+
+  const from = `FROM event_registrations er
+    JOIN students s ON s.id = er.student_id
+    JOIN events e ON e.id = er.event_id
+    JOIN categories c ON c.id = e.category_id
+    WHERE ${conditions.join(' AND ')}`;
+  try {
+    const offset = (page - 1) * limit;
+    const [count, rows] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int AS count ${from}`, params),
+      pool.query(`SELECT er.id, er.event_id, er.student_id, s.name AS student_name, s.prn, s.chest_number,
+          s.department_code AS department, s.semester, e.name AS event_name, c.name AS category_name,
+          e.date AS event_date, er.withdrawal_requested_at AS requested_at, er.withdrawal_reason AS reason
+        ${from} ORDER BY er.withdrawal_requested_at ASC NULLS LAST, er.id ASC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]),
+    ]);
+    res.json({ data: rows.rows.map((row) => ({ ...row, event_date: formatDateOnly(row.event_date) })), total: Number(count.rows[0]?.count || 0), page, limit });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+router.put('/withdrawals/:eventId/:studentId', authenticateToken, requireAdmin, async (req: any, res) => {
+  const eventId = Number(req.params.eventId);
+  const studentId = Number(req.params.studentId);
+  if (!Number.isInteger(eventId) || eventId <= 0 || !Number.isInteger(studentId) || studentId <= 0) {
+    return res.status(404).json({ error: 'Registration not found' });
+  }
+  const validation = validateWithdrawalDecision(req.body?.decision, req.body?.reason);
+  if (validation.error || !validation.decision) return res.status(400).json({ error: validation.error });
+  try {
+    const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id));
+    if (outcome.status !== 200) return res.status(outcome.status).json({ error: outcome.error });
+    await notifyWithdrawalDecision(outcome, eventId, studentId, validation.decision, validation.reason || null);
+    invalidateCachePrefix('points:', 'dashboard:pending-counts');
+    res.json({ success: true, status: outcome.nextStatus });
+  } catch (e: any) {
+    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+  }
+});
+
+router.post('/withdrawals/bulk', authenticateToken, requireAdmin, async (req: any, res) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) {
+    return res.status(400).json({ error: 'Supply between 1 and 100 withdrawal decisions' });
+  }
+  let hadSuccess = false;
+  const results = [];
+  for (const item of items) {
+    const eventId = Number(item?.eventId);
+    const studentId = Number(item?.studentId);
+    const validation = validateWithdrawalDecision(item?.decision, item?.reason);
+    if (!Number.isInteger(eventId) || eventId <= 0 || !Number.isInteger(studentId) || studentId <= 0 || validation.error || !validation.decision) {
+      results.push({ eventId, studentId, success: false, error: validation.error || 'Invalid event or student ID' });
+      continue;
+    }
+    try {
+      const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id));
+      if (outcome.status !== 200) {
+        results.push({ eventId, studentId, success: false, error: outcome.error, status: outcome.status });
+        continue;
+      }
+      await notifyWithdrawalDecision(outcome, eventId, studentId, validation.decision, validation.reason || null);
+      hadSuccess = true;
+      results.push({ eventId, studentId, success: true, status: outcome.nextStatus });
+    } catch (e: any) {
+      results.push({ eventId, studentId, success: false, error: e.message || 'Failed to process withdrawal' });
+    }
+  }
+  if (hadSuccess) invalidateCachePrefix('points:', 'dashboard:pending-counts');
+  res.json({ results, successCount: results.filter((result) => result.success).length, failureCount: results.filter((result) => !result.success).length });
+});
 
 router.get('/', authenticateToken, requireAdmin, async (req, res) => {
   const search = req.query.search as string;
@@ -327,8 +515,13 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
 router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: any, res) => {
   const eventId = Number(req.params.eventId);
   if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'Invalid event ID' });
+  const rawReason = req.body?.reason;
+  if (rawReason !== undefined && (typeof rawReason !== 'string' || rawReason.trim().length > 300)) {
+    return res.status(400).json({ error: 'Reason must be 300 characters or fewer' });
+  }
+  const reason = typeof rawReason === 'string' ? rawReason.trim() || null : null;
   try {
-    const student = await prisma.student.findUnique({ where: { user_id: Number(req.user.id) }, select: { id: true } });
+    const student = await prisma.student.findUnique({ where: { user_id: Number(req.user.id) }, select: { id: true, name: true } });
     if (!student) return res.status(404).json({ error: 'Not registered' });
 
     const ev = await prisma.event.findUnique({
@@ -339,18 +532,37 @@ router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: 
       return res.status(403).json({ error: 'Relay team memberships can only be modified by your department tutor.' });
     }
 
-    const reg = await prisma.eventRegistration.findUnique({
-      where: { student_id_event_id: { student_id: student.id, event_id: eventId } },
-      select: { status: true },
+    const outcome = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: number; status: string }>>(Prisma.sql`
+        SELECT id, status FROM event_registrations
+        WHERE student_id = ${student.id} AND event_id = ${eventId}
+        FOR UPDATE
+      `);
+      if (!rows[0]) return { errorStatus: 404 as const, error: 'Not registered' };
+      if (rows[0].status !== 'registered') return { errorStatus: 400 as const, error: 'Cannot withdraw' };
+      await tx.eventRegistration.update({
+        where: { student_id_event_id: { student_id: student.id, event_id: eventId } },
+        data: {
+          status: 'withdrawal_pending',
+          withdrawal_reason: reason,
+          withdrawal_requested_at: new Date(),
+          withdrawal_decided_by: null,
+          withdrawal_decided_at: null,
+          rejection_reason: null,
+        },
+      });
+      await logAction(req.user.id, 'withdrawal_requested', 'event_registration', `${eventId}-${student.id}`,
+        `Student ${student.id} requested withdrawal from event ${eventId}${reason ? `; reason: ${reason}` : ''}`, tx, {
+          actorRole: req.user.role,
+          eventId,
+          reason: reason || undefined,
+          changeData: { student_id: student.id, event_id: eventId, old_status: 'registered', new_status: 'withdrawal_pending' },
+        });
+      return { ok: true as const };
     });
-    if (!reg) return res.status(404).json({ error: 'Not registered' });
-    if (reg.status !== 'registered') return res.status(400).json({ error: 'Cannot withdraw' });
-
-    await prisma.eventRegistration.update({
-      where: { student_id_event_id: { student_id: student.id, event_id: eventId } },
-      data: { status: 'withdrawal_pending' },
-    });
-    await logAction(req.user.id, 'UPDATE', 'event_registrations', `${student.id}-${eventId}`, 'Requested withdrawal from event');
+    if ('errorStatus' in outcome && outcome.errorStatus) return res.status(outcome.errorStatus).json({ error: outcome.error });
+    await sendAdminWithdrawalRequest(student.name, ev?.name || 'an event', eventId, student.id);
+    invalidateCachePrefix('dashboard:pending-counts');
     res.json({ success: true });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
@@ -454,13 +666,12 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
           select: { status: true },
         });
         if (!reg) return { errorStatus: 404, error: 'Registration not found' };
+        if (reg.status === 'withdrawal_pending') {
+          return { errorStatus: 409, error: 'Use the withdrawal decision endpoint for pending requests' };
+        }
         if (status === 'withdrawn' && reg.status === 'withdrawn') {
           return { errorStatus: 409, error: 'Registration is already withdrawn' };
         }
-        if (status === 'registered' && reg.status !== 'withdrawal_pending') {
-          return { errorStatus: 409, error: 'No pending withdrawal request to reject' };
-        }
-
         const isReactivating = ['withdrawn', 'cancelled'].includes(reg.status) && ['registered', 'confirmed'].includes(status);
         if (isReactivating) {
           if (isRelayEvent(ev.category_name, ev.name, ev.group_size)) {
@@ -497,31 +708,13 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
           where: { student_id_event_id: { student_id: studentId, event_id: eventId } },
           data: { status },
         });
-        return { ok: true, prevStatus: reg.status, eventName: ev.name };
+        return { ok: true };
       },
       { timeout: 10000 }
     );
 
     if ('errorStatus' in outcome && outcome.errorStatus) {
       return res.status(outcome.errorStatus).json({ error: outcome.error });
-    }
-
-    if (outcome.prevStatus === 'withdrawal_pending' && (status === 'withdrawn' || status === 'registered')) {
-      const studentUserId = await getStudentUserId(studentId);
-      if (studentUserId) {
-        const approved = status === 'withdrawn';
-        await createNotification({
-          userId: studentUserId,
-          type: approved ? 'withdrawal_approved' : 'withdrawal_rejected',
-          title: approved ? 'Withdrawal Approved' : 'Withdrawal Rejected',
-          message: approved
-            ? `Your withdrawal request for ${outcome.eventName || 'an event'} was approved.`
-            : `Your withdrawal request for ${outcome.eventName || 'an event'} was rejected.`,
-          link: '/student/registrations',
-          entityType: 'event_registration',
-          entityId: `${eventId}-${studentId}`,
-        });
-      }
     }
 
     invalidateCachePrefix('points:');
