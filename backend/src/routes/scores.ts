@@ -122,6 +122,12 @@ async function save(req: any, res: any, rows: any) {
         });
       }
 
+      await logAction(req.user.id, 'DRAFT_SAVE', 'scores', String(eventId), `Judge saved ${rows.length} score draft${rows.length === 1 ? '' : 's'}`, tx, {
+        actorRole: req.user.role,
+        eventId,
+        changeData: rows.map((row: any) => ({ student_id: Number(row.student_id), score: row.score })),
+      });
+
       return { status: 200 as const };
     });
 
@@ -210,7 +216,11 @@ router.post('/event/:eventId/submit', requireJudge, async (req: any, res) => {
         where: { event_id: eventId, judge_id: judge.id },
         data: { submitted: true, submitted_at: new Date() },
       });
-      await logAction(req.user.id, 'SUBMIT', 'scores', String(eventId), 'Judge submitted scores', tx);
+      await logAction(req.user.id, 'SUBMIT', 'scores', String(eventId), 'Judge submitted scores', tx, {
+        actorRole: req.user.role,
+        eventId,
+        changeData: { participant_count: eligibleRows.length },
+      });
       return { status: 200 as const };
     });
 

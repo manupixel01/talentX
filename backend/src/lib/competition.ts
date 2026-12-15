@@ -33,12 +33,44 @@ export async function assignedJudge(userId: number, eventId: any): Promise<any> 
   return rows[0];
 }
 
-export function rankScores(rows: any[]): any[] {
+export type CompetitionTieRule = 'competition' | 'dense' | 'ordinal';
+
+export function normalizeCompetitionTieRule(value: unknown): CompetitionTieRule {
+  return value === 'dense' || value === 'ordinal' ? value : 'competition';
+}
+
+export function rankScores(rows: any[], tieRule: CompetitionTieRule = 'competition'): any[] {
   const sorted = [...rows].sort((a, b) => b.avg_score - a.avg_score || a.student_id - b.student_id);
   let position = 0;
+  let densePosition = 0;
   return sorted.map((row, i) => {
-    if (i === 0 || row.avg_score !== sorted[i - 1].avg_score) position = i + 1;
-    return { ...row, position };
+    const tied = i > 0 && row.avg_score === sorted[i - 1].avg_score;
+    if (!tied) {
+      position = i + 1;
+      densePosition += 1;
+    }
+    const assignedPosition = tieRule === 'ordinal' ? i + 1 : tieRule === 'dense' ? densePosition : position;
+    return { ...row, position: assignedPosition };
+  });
+}
+
+export function rankByPoints<T extends Record<string, any>>(
+  rows: T[],
+  tieRule: CompetitionTieRule = 'competition',
+  pointsKey = 'total_points'
+): Array<T & { rank: number }> {
+  let competitionRank = 0;
+  let denseRank = 0;
+  let previous: number | null = null;
+  return rows.map((row, index) => {
+    const points = Number(row[pointsKey] || 0);
+    if (index === 0 || points !== previous) {
+      competitionRank = index + 1;
+      denseRank += 1;
+    }
+    previous = points;
+    const rank = tieRule === 'ordinal' ? index + 1 : tieRule === 'dense' ? denseRank : competitionRank;
+    return { ...row, rank };
   });
 }
 

@@ -14,6 +14,8 @@ export function JudgeEventDetail() {
   const queryClient = useQueryClient();
   const [scores, setScores] = useState<Record<number, { score: string; remarks: string }>>({});
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [correctionMode, setCorrectionMode] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
 
   const { data: event, isError: eventError, refetch: refetchEvent } = useQuery({
     queryKey: ['event', id],
@@ -63,6 +65,21 @@ export function JudgeEventDetail() {
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to submit scores')
   });
 
+  const correctionMutation = useMutation({
+    mutationFn: async () => api.post(`/results/event/${id}/correct`, { reason: correctionReason, scores: buildPayload() }),
+    onSuccess: () => {
+      setCorrectionMode(false);
+      setCorrectionReason('');
+      toast.success('Published results corrected');
+      queryClient.invalidateQueries({ queryKey: ['judge-scores', id] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+      queryClient.invalidateQueries({ queryKey: ['results-global'] });
+      queryClient.invalidateQueries({ queryKey: ['dept-leaderboard'] });
+      queryClient.invalidateQueries({ queryKey: ['dept-detail'] });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to correct results'),
+  });
+
   if (isLoading) return <LoadingSpinner />;
   if (eventError || scoresError) return (
     <div className="card text-center py-8 space-y-3">
@@ -74,10 +91,15 @@ export function JudgeEventDetail() {
     </div>
   );
 
-  const isSubmitted = event?.results_finalized || (participants?.length > 0 && participants.every((p: any) => p.submitted));
+  const resultsPublished = Boolean(event?.results_finalized);
+  const isSubmitted = !correctionMode && (resultsPublished || (participants?.length > 0 && participants.every((p: any) => p.submitted)));
+  const correctionReady = correctionReason.trim().length >= 10 && participants?.length > 0 && participants.every((p: any) => {
+    const score = scores[p.student_id]?.score;
+    return score !== '' && Number.isFinite(Number(score)) && Number(score) >= 0 && Number(score) <= 100;
+  });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       <div className="flex items-center gap-4">
         <button type="button" aria-label="Go back" onClick={() => navigate('..', { relative: 'path' })} className="p-2 bg-white rounded-lg border shadow-sm hover:bg-gray-50"><ArrowLeft size={20} /></button>
         <div className="flex-1 min-w-0">
@@ -89,7 +111,7 @@ export function JudgeEventDetail() {
       {/* Mobile card scoring layout */}
       <div className="md:hidden space-y-3">
         {participants?.map((p: any) => (
-          <div key={p.student_id} className="card space-y-3">
+          <div key={p.student_id} className="card space-y-3 animate-sheet-up">
             <div className="flex items-center justify-between">
               <p className="font-bold text-gray-900">{p.student_name}</p>
               <span className="badge badge-indigo font-mono">{formatChestNumber(p.chest_number) || '-'}</span>
@@ -155,8 +177,25 @@ export function JudgeEventDetail() {
         </div>
       </div>
 
-      <div className="card flex flex-col sm:flex-row sm:items-center justify-end gap-3">
-        {!isSubmitted ? (
+      <div className="card flex flex-col sm:flex-row sm:items-center justify-end gap-3 animate-fade-in">
+        {correctionMode ? (
+          <div className="w-full space-y-3">
+            <p className="text-sm text-amber-800">Changing these scores republishes the event rankings and point totals. Enter a clear correction reason.</p>
+            <label htmlFor="score-correction-reason" className="form-label">Correction reason</label>
+            <textarea id="score-correction-reason" rows={3} maxLength={500} value={correctionReason} onChange={e => setCorrectionReason(e.target.value)} className="form-input" />
+            <div className="flex flex-wrap justify-end gap-3">
+              <button type="button" onClick={() => { setCorrectionMode(false); setCorrectionReason(''); }} className="btn-secondary">Cancel</button>
+              <button type="button" onClick={() => correctionMutation.mutate()} disabled={!correctionReady || correctionMutation.isPending} className="btn-primary">
+                {correctionMutation.isPending ? 'Correcting...' : 'Apply Result Correction'}
+              </button>
+            </div>
+          </div>
+        ) : resultsPublished ? (
+          <>
+            <span className="text-emerald-600 font-bold flex items-center gap-2"><CheckCircle size={18} /> Official Results Published</span>
+            <button type="button" onClick={() => setCorrectionMode(true)} className="btn-secondary">Correct Published Scores</button>
+          </>
+        ) : !isSubmitted ? (
           <>
             <button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="btn-secondary">Save Draft</button>
             <button

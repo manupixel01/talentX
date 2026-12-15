@@ -202,6 +202,7 @@ model Event {
   category_id           Int
   date                  DateTime? @db.Date
   time                  String?
+  duration_minutes      Int       @default(60)
   venue                 String?
   max_participants      Int       @default(50)
   group_size            Int       @default(1)
@@ -423,16 +424,23 @@ model Attendance {
 model AuditLog {
   id          Int      @id @default(autoincrement())
   user_id     Int?
+  actor_role  String?
+  event_id    Int?
   action      String
   entity_type String?
   entity_id   String?
   details     String?
+  change_data Json?    @db.JsonB
+  correction_reason String?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
   updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   user User? @relation(fields: [user_id], references: [id])
 
   @@index([created_at, action, entity_type], map: "idx_audit_logs_created_action")
+  @@index([actor_role, created_at], map: "idx_audit_logs_actor_role_created")
+  @@index([event_id, created_at], map: "idx_audit_logs_event_created")
+  @@index([user_id, created_at], map: "idx_audit_logs_user_created")
   @@map("audit_logs")
 }
 
@@ -594,6 +602,7 @@ model TournamentMatch {
 model Notification {
   id          Int      @id @default(autoincrement())
   user_id     Int
+  dedupe_key  String?  @unique(map: "notifications_dedupe_key_key")
   type        String
   title       String
   message     String

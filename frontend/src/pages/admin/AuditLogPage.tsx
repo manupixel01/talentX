@@ -6,6 +6,9 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
 import { AuditLog } from '../../types';
 import { formatDateTime } from '../../lib/utils';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { exportToExcel, exportToPDF } from '../../lib/exportUtils';
+import toast from 'react-hot-toast';
 
 interface AuditResponse {
   logs: AuditLog[];
@@ -14,6 +17,7 @@ interface AuditResponse {
   limit: number;
   actions?: string[];
   entityTypes?: string[];
+  actorRoles?: string[];
 }
 
 export function AuditLogPage() {
@@ -23,21 +27,46 @@ export function AuditLogPage() {
   const [entityType, setEntityType] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [actorRole, setActorRole] = useState('');
+  const [actorId, setActorId] = useState('');
+  const [eventId, setEventId] = useState('');
+
+  const filters = {
+    search: search || undefined,
+    action: action || undefined,
+    entity_type: entityType || undefined,
+    date_from: dateFrom || undefined,
+    date_to: dateTo || undefined,
+    role: actorRole || undefined,
+    user_id: actorId || undefined,
+    event_id: eventId || undefined,
+  };
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ['audit', page, search, action, entityType, dateFrom, dateTo],
+    queryKey: ['audit', page, filters],
     queryFn: async () => (await api.get('/audit', {
-      params: {
-        page,
-        limit: 25,
-        search: search || undefined,
-        action: action || undefined,
-        entity_type: entityType || undefined,
-        date_from: dateFrom || undefined,
-        date_to: dateTo || undefined,
-      }
+      params: { ...filters, page, limit: 25 }
     })).data as AuditResponse
   });
+
+  const fetchAllFiltered = async () => {
+    const all: AuditLog[] = [];
+    let nextPage = 1;
+    while (true) {
+      const response = await api.get('/audit', { params: { ...filters, page: nextPage, limit: 100 } });
+      const pageRows = Array.isArray(response.data?.logs) ? response.data.logs as AuditLog[] : [];
+      all.push(...pageRows);
+      if (all.length >= Number(response.data?.total || 0) || pageRows.length === 0) return all;
+      nextPage += 1;
+    }
+  };
+  const exportColumns = [
+    { header: 'Timestamp', key: 'created_at' }, { header: 'User', key: 'username' },
+    { header: 'Role', key: 'actor_role' }, { header: 'Action', key: 'action' },
+    { header: 'Event ID', key: 'event_id' }, { header: 'Record', key: 'entity_type' },
+    { header: 'Record ID', key: 'entity_id' }, { header: 'Details', key: 'details' },
+    { header: 'Correction Reason', key: 'correction_reason' },
+  ];
 
   if (isLoading) return <LoadingSpinner />;
 
@@ -66,9 +95,13 @@ export function AuditLogPage() {
         <button type="button" className="btn-secondary" onClick={() => refetch()} disabled={isFetching}>
           {isFetching ? 'Refreshing...' : 'Refresh'}
         </button>
+        <ExportMenu
+          onExportExcel={async () => { try { await exportToExcel(await fetchAllFiltered(), exportColumns, 'TalentX_Audit_History'); } catch { toast.error('Failed to export audit history'); } }}
+          onExportPDF={async () => { try { await exportToPDF(await fetchAllFiltered(), exportColumns, 'TalentX_Audit_History', 'TalentX Activity & Audit History'); } catch { toast.error('Failed to export audit history'); } }}
+        />
       </div>
 
-      <div className="card !p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="card !p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="lg:col-span-2">
           <label htmlFor="audit-search" className="block text-xs font-semibold text-gray-600 mb-1">Search Logs</label>
           <div className="relative">
@@ -82,6 +115,21 @@ export function AuditLogPage() {
             <option value="">All Actions</option>
             {(data?.actions || []).map(a => <option key={a} value={a}>{a}</option>)}
           </select>
+        </div>
+        <div>
+          <label htmlFor="audit-role" className="block text-xs font-semibold text-gray-600 mb-1">Actor Role</label>
+          <select id="audit-role" value={actorRole} onChange={e => { setPage(1); setActorRole(e.target.value); }} className="form-input">
+            <option value="">All Roles</option>
+            {(data?.actorRoles || []).map(role => <option key={role} value={role}>{role}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="audit-user-id" className="block text-xs font-semibold text-gray-600 mb-1">Actor User ID</label>
+          <input id="audit-user-id" inputMode="numeric" value={actorId} onChange={e => { setPage(1); setActorId(e.target.value.replace(/\D/g, '')); }} className="form-input" placeholder="Any user" />
+        </div>
+        <div>
+          <label htmlFor="audit-event-id" className="block text-xs font-semibold text-gray-600 mb-1">Event ID</label>
+          <input id="audit-event-id" inputMode="numeric" value={eventId} onChange={e => { setPage(1); setEventId(e.target.value.replace(/\D/g, '')); }} className="form-input" placeholder="Any event" />
         </div>
         <div>
           <label htmlFor="audit-entity" className="block text-xs font-semibold text-gray-600 mb-1">Entity Type</label>
@@ -119,12 +167,12 @@ export function AuditLogPage() {
 
         <div className="hidden md:block table-container border-0 rounded-none">
           <table className="table">
-            <thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Affected Record</th><th>Details</th></tr></thead>
+          <thead><tr><th>Timestamp</th><th>User / Role</th><th>Action</th><th>Affected Record</th><th>Details</th></tr></thead>
             <tbody>
               {logs.map(log => (
                 <tr key={log.id}>
                   <td className="whitespace-nowrap text-gray-500 text-xs">{formatDateTime(log.created_at)}</td>
-                  <td className="font-medium">{log.username || 'System'}</td>
+                  <td className="font-medium">{log.username || 'System'}<div className="text-xs text-gray-500">{log.actor_role || 'unknown role'}</div></td>
                   <td><span className="badge badge-gray">{log.action}</span></td>
                   <td className="text-xs">{log.entity_type || '-'} {log.entity_id ? `(#${log.entity_id})` : ''}</td>
                   <td className="text-xs text-gray-600 max-w-md" title={log.details}>{log.details || '-'}</td>

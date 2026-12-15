@@ -148,9 +148,9 @@ export interface Certificate {
 }
 
 export interface AuditLog {
-  id: number; user_id?: number; username?: string;
+  id: number; user_id?: number; username?: string; actor_role?: string | null; event_id?: number | null;
   action: string; entity_type?: string;
-  entity_id?: string; details?: string; created_at: string;
+  entity_id?: string; details?: string; change_data?: unknown; correction_reason?: string | null; created_at: string;
 }
 
 export interface SportsTeamMember {

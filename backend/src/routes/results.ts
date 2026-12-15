@@ -1,11 +1,11 @@
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, isRosterLockedError } from '../db/database';
-import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
+import { authenticateToken, requireAdmin, requireJudge, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { notifyUsers, getStudentUserId } from '../lib/notifications';
 import { invalidateCachePrefix } from '../lib/cache';
-import { assignedJudge, rankScores } from '../lib/competition';
+import { assignedJudge, normalizeCompetitionTieRule, rankScores } from '../lib/competition';
 
 const router = express.Router();
 
@@ -252,7 +252,8 @@ router.post('/event/:eventId/finalize', authenticateToken, requireAdmin, async (
       }
 
       const eligibleSet = new Set(eligiblePeople.map((p) => Number(p.student_id)));
-      const ranked = rankScores(avgScores.filter((s) => eligibleSet.has(Number(s.student_id))));
+      const tieSetting = await tx.systemSetting.findUnique({ where: { key: 'competition_tie_rule' }, select: { value: true } });
+      const ranked = rankScores(avgScores.filter((s) => eligibleSet.has(Number(s.student_id))), normalizeCompetitionTieRule(tieSetting?.value));
 
       await tx.event.update({
         where: { id: event.id },
@@ -319,6 +320,152 @@ router.post('/event/:eventId/finalize', authenticateToken, requireAdmin, async (
   } catch (e: any) {
     const code = e?.statusCode || (isRosterLockedError(e) ? 409 : 500);
     res.status(code).json({ error: e.message });
+  }
+});
+
+router.post('/event/:eventId/correct', authenticateToken, requireJudge, async (req: any, res) => {
+  const eventId = Number(req.params.eventId);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  const rows = req.body?.scores;
+  if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'Invalid event ID' });
+  if (reason.length < 10 || reason.length > 500) return res.status(400).json({ error: 'Provide a correction reason between 10 and 500 characters' });
+  if (!Array.isArray(rows) || rows.length === 0 || new Set(rows.map((r: any) => Number(r.student_id))).size !== rows.length) {
+    return res.status(400).json({ error: 'Supply unique participant score corrections' });
+  }
+
+  try {
+    const outcome = await prisma.$transaction(async (tx) => {
+      const eventRows = await tx.$queryRaw<Array<{
+        id: number; name: string; results_finalized: boolean; is_active: boolean; status: string;
+        first_place_points: number; second_place_points: number; third_place_points: number; participation_points: number;
+      }>>(Prisma.sql`
+        SELECT id, name, results_finalized, is_active, status,
+               first_place_points, second_place_points, third_place_points, participation_points
+        FROM events WHERE id = ${eventId} FOR UPDATE
+      `);
+      const event = eventRows[0];
+      if (!event || !event.is_active) return { status: 404 as const, error: 'Event not found' };
+      if (!event.results_finalized || event.status === 'cancelled') {
+        return { status: 409 as const, error: 'Only published results can be corrected' };
+      }
+
+      const judgeRows = await tx.$queryRaw<Array<{ id: number }>>(Prisma.sql`
+        SELECT j.id FROM judges j
+        JOIN judge_assignments a ON a.judge_id = j.id
+        WHERE j.user_id = ${Number(req.user.id)} AND a.event_id = ${eventId} AND j.is_active = true
+      `);
+      const judge = judgeRows[0];
+      if (!judge) return { status: 403 as const, error: 'Not assigned to this event' };
+
+      const eligibleRows = await tx.$queryRaw<Array<{ student_id: number }>>(Prisma.sql`
+        SELECT st.id AS student_id
+        FROM event_registrations er
+        JOIN students st ON st.id = er.student_id
+        JOIN users u ON u.id = st.user_id AND u.is_active = true
+        WHERE er.event_id = ${eventId} AND er.status IN ('registered','confirmed')
+          AND (er.group_reg_id IS NULL OR EXISTS (
+            SELECT 1 FROM group_registrations g WHERE g.id = er.group_reg_id AND g.status = 'complete'
+          ))
+      `);
+      const eligible = new Set(eligibleRows.map((row) => Number(row.student_id)));
+      for (const row of rows) {
+        const studentId = Number(row?.student_id);
+        if (!Number.isInteger(studentId) || !eligible.has(studentId) || typeof row.score !== 'number' || !Number.isFinite(row.score) || row.score < 0 || row.score > 100) {
+          return { status: 400 as const, error: 'Corrections must target eligible participants with scores from 0 to 100' };
+        }
+        if (row.remarks !== undefined && (typeof row.remarks !== 'string' || row.remarks.length > 2000)) {
+          return { status: 400 as const, error: 'Remarks must be 2000 characters or fewer' };
+        }
+      }
+
+      const currentScores = await tx.score.findMany({
+        where: { event_id: eventId, judge_id: judge.id, submitted: true, student_id: { in: rows.map((row: any) => Number(row.student_id)) } },
+        select: { student_id: true, score: true, remarks: true },
+      });
+      const currentByStudent = new Map(currentScores.map((row) => [row.student_id, row]));
+      if (rows.some((row: any) => !currentByStudent.has(Number(row.student_id)))) {
+        return { status: 409 as const, error: 'A submitted score could not be found for each correction' };
+      }
+      const changedRows = rows.filter((row: any) => {
+        const old = currentByStudent.get(Number(row.student_id))!;
+        return old.score !== row.score || (row.remarks !== undefined && old.remarks !== row.remarks);
+      });
+      if (!changedRows.length) return { status: 400 as const, error: 'No score changes were supplied' };
+
+      const activeJudges = await tx.judgeAssignment.findMany({ where: { event_id: eventId, judge: { is_active: true } }, select: { judge_id: true } });
+      const submittedRows = await tx.score.findMany({
+        where: { event_id: eventId, judge_id: { in: activeJudges.map((entry) => entry.judge_id) }, submitted: true },
+        select: { student_id: true, score: true },
+      });
+      const beforeMap = new Map<number, number[]>();
+      for (const score of submittedRows) {
+        if (typeof score.score !== 'number' || !Number.isFinite(score.score)) continue;
+        const bucket = beforeMap.get(score.student_id) || [];
+        bucket.push(score.score);
+        beforeMap.set(score.student_id, bucket);
+      }
+      if (eligibleRows.some((person) => (beforeMap.get(Number(person.student_id)) || []).length !== activeJudges.length)) {
+        return { status: 409 as const, error: 'Current judge submissions are incomplete; results were not changed' };
+      }
+
+      for (const row of changedRows) {
+        await tx.score.update({
+          where: { event_id_student_id_judge_id: { event_id: eventId, student_id: Number(row.student_id), judge_id: judge.id } },
+          data: { score: row.score, ...(row.remarks !== undefined ? { remarks: row.remarks } : {}) },
+        });
+      }
+
+      const scoreRows = await tx.score.findMany({
+        where: { event_id: eventId, judge_id: { in: activeJudges.map((entry) => entry.judge_id) }, submitted: true },
+        select: { student_id: true, score: true },
+      });
+      const scoreMap = new Map<number, number[]>();
+      for (const score of scoreRows) {
+        if (typeof score.score !== 'number' || !Number.isFinite(score.score)) continue;
+        const bucket = scoreMap.get(score.student_id) || [];
+        bucket.push(score.score);
+        scoreMap.set(score.student_id, bucket);
+      }
+      const averages = eligibleRows.map((person) => {
+        const values = scoreMap.get(Number(person.student_id))!;
+        return { student_id: Number(person.student_id), avg_score: values.reduce((sum, value) => sum + value, 0) / values.length };
+      });
+      const tieSetting = await tx.systemSetting.findUnique({ where: { key: 'competition_tie_rule' }, select: { value: true } });
+      const ranked = rankScores(averages, normalizeCompetitionTieRule(tieSetting?.value));
+      const changedSummary = changedRows.map((row: any) => {
+        const old = currentByStudent.get(Number(row.student_id))!;
+        return `${row.student_id}:${old.score}->${row.score}`;
+      }).join(', ');
+
+      for (const result of ranked) {
+        const points = (result.position === 1 ? event.first_place_points : result.position === 2 ? event.second_place_points : result.position === 3 ? event.third_place_points : 0) + event.participation_points;
+        await tx.result.upsert({
+          where: { event_id_student_id: { event_id: eventId, student_id: result.student_id } },
+          update: { final_score: result.avg_score, position: result.position, points_awarded: points, finalized: true, finalized_at: new Date() },
+          create: { event_id: eventId, student_id: result.student_id, final_score: result.avg_score, position: result.position, points_awarded: points, finalized: true, finalized_at: new Date() },
+        });
+      }
+      await logAction(req.user.id, 'CORRECT', 'results', String(eventId), `Reason: ${reason}; corrected judge scores ${changedSummary}`, tx, {
+        actorRole: req.user.role,
+        eventId,
+        reason,
+        changeData: changedRows.map((row: any) => ({ student_id: Number(row.student_id), old_score: currentByStudent.get(Number(row.student_id))?.score, new_score: row.score })),
+      });
+      return { status: 200 as const, event, eligibleRows };
+    });
+
+    if (outcome.status !== 200) return res.status(outcome.status).json({ error: outcome.error });
+    invalidateCachePrefix('points:');
+    const userIds = await Promise.all(outcome.eligibleRows.map((person) => getStudentUserId(Number(person.student_id))));
+    await notifyUsers(userIds.filter((id): id is number => id !== null), {
+      type: 'results_corrected', title: 'Event Results Corrected',
+      message: `Corrected official results for ${outcome.event.name}.`, link: '/student/results',
+      entityType: 'event', entityId: eventId,
+    });
+    const results = await prisma.result.findMany({ where: { event_id: eventId, finalized: true }, orderBy: [{ position: 'asc' }, { student_id: 'asc' }] });
+    res.json(results.map(formatResultRow));
+  } catch (e: any) {
+    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
 

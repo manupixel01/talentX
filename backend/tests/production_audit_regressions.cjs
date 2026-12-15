@@ -211,6 +211,18 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
     assert.equal(row.points_awarded, 11); // 10 first_place + 1 participation
   }
 
+  const correctionScores = studentIds.map((sid, index) => ({ student_id: sid, score: index === 0 ? 100 : 92, remarks: 'Verified correction' }));
+  assert.equal((await request(`/results/event/${relayId}/correct`, { method: 'POST', token: admin.token, body: { reason: 'Corrected transcription error', scores: correctionScores } })).status, 403);
+  assert.equal((await request(`/results/event/${relayId}/correct`, { method: 'POST', token: judge1Auth.token, body: { reason: 'short', scores: correctionScores } })).status, 400);
+  const corrected = await request(`/results/event/${relayId}/correct`, {
+    method: 'POST', token: judge1Auth.token,
+    body: { reason: 'Corrected transcription error after reviewing signed score sheet', scores: correctionScores },
+  });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.data));
+  assert.equal(corrected.data.find((row) => row.student_id === studentIds[0]).final_score, 100);
+  assert.equal(corrected.data.find((row) => row.student_id === studentIds[1]).position, 2);
+  assert.equal(corrected.data.find((row) => row.student_id === studentIds[1]).points_awarded, 4);
+
   // Concurrent duplicate certificate issuance -> strictly 1 created
   const certReqs = await Promise.all([
     request('/certificates', { method: 'POST', token: admin.token, body: { studentId: studentIds[0], eventId: relayId, certType: 'first' } }),

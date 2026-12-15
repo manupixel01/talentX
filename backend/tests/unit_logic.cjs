@@ -9,6 +9,20 @@ const {
   clearCache,
   getCacheStats,
 } = require('../dist/lib/cache');
+const { rankScores, rankByPoints, normalizeCompetitionTieRule } = require('../dist/lib/competition');
+
+test('leaderboard tie policies rank scores and point standings consistently', () => {
+  const scores = [
+    { student_id: 1, avg_score: 95 },
+    { student_id: 2, avg_score: 95 },
+    { student_id: 3, avg_score: 90 },
+  ];
+  assert.deepEqual(rankScores(scores).map((row) => row.position), [1, 1, 3]);
+  assert.deepEqual(rankScores(scores, 'dense').map((row) => row.position), [1, 1, 2]);
+  assert.deepEqual(rankScores(scores, 'ordinal').map((row) => row.position), [1, 2, 3]);
+  assert.equal(normalizeCompetitionTieRule('invalid'), 'competition');
+  assert.deepEqual(rankByPoints([{ total_points: 20 }, { total_points: 20 }, { total_points: 10 }], 'dense').map((row) => row.rank), [1, 1, 2]);
+});
 
 test('in-memory TTL cache enforces eviction, expiration, and prefix invalidation', async () => {
   clearCache();

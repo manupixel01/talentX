@@ -4,6 +4,7 @@ import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import { getCached, setCached } from '../lib/cache';
 import { TRACK_CATEGORY_SQL } from '../lib/sportsRules';
+import { normalizeCompetitionTieRule, rankByPoints } from '../lib/competition';
 
 const router = express.Router();
 
@@ -238,11 +239,8 @@ router.get('/departments', authenticateToken, async (req: any, res) => {
         a.department_code.localeCompare(b.department_code)
     );
 
-    let rank = 0;
-    const ranked = rows.map((row, i) => {
-      if (i === 0 || row.total_points !== rows[i - 1].total_points) rank = i + 1;
-      return { ...row, rank };
-    });
+    const tieSetting = await prisma.systemSetting.findUnique({ where: { key: 'competition_tie_rule' }, select: { value: true } });
+    const ranked = rankByPoints(rows, normalizeCompetitionTieRule(tieSetting?.value));
 
     setCached(cacheKey, ranked, 30_000);
     res.set('Cache-Control', 'private, max-age=15');
@@ -406,24 +404,17 @@ router.get('/', authenticateToken, requireAdmin, async (req: any, res) => {
       params
     );
 
-    let currentRank = 0;
-    let lastPts: number | null = null;
-    results.forEach((r, idx) => {
-      if (lastPts === null || r.total_points !== lastPts) {
-        currentRank = idx + 1;
-        lastPts = r.total_points;
-      }
-      r.rank = currentRank;
-    });
+    const tieSetting = await prisma.systemSetting.findUnique({ where: { key: 'competition_tie_rule' }, select: { value: true } });
+    const rankedResults = rankByPoints(results, normalizeCompetitionTieRule(tieSetting?.value));
 
     if (req.query.page !== undefined || req.query.limit !== undefined) {
       const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
       const limit = Math.max(1, Math.min(200, parseInt(String(req.query.limit || '50'), 10) || 50));
       const offset = (page - 1) * limit;
-      return res.json({ data: results.slice(offset, offset + limit), total: results.length, page, limit });
+      return res.json({ data: rankedResults.slice(offset, offset + limit), total: results.length, page, limit });
     }
 
-    res.json(results);
+    res.json(rankedResults);
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
@@ -448,16 +439,8 @@ router.get('/leaderboard', authenticateToken, async (_req, res) => {
        ORDER BY total_points DESC, s.name ASC
        LIMIT 10`
     );
-    let currentRank = 0;
-    let lastPts: number | null = null;
-    results.forEach((r, idx) => {
-      if (lastPts === null || r.total_points !== lastPts) {
-        currentRank = idx + 1;
-        lastPts = r.total_points;
-      }
-      r.rank = currentRank;
-    });
-    res.json(results);
+    const tieSetting = await prisma.systemSetting.findUnique({ where: { key: 'competition_tie_rule' }, select: { value: true } });
+    res.json(rankByPoints(results, normalizeCompetitionTieRule(tieSetting?.value)));
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }

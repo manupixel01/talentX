@@ -1,0 +1,45 @@
+---
+description: Token-efficient TalentX workflow without sacrificing quality, security, or functionality
+alwaysApply: true
+---
+
+# Token-efficient TalentX work
+
+## Responses
+- Keep responses and reasoning concise. Do not repeat information or dump entire files.
+- Ask only when essential information is missing. Skip lengthy plans for simple tasks.
+- Final response:
+  - **Changes:** what was fixed or implemented
+  - **Files:** files modified
+  - **Tests:** commands and actual results
+  - **Remaining:** unresolved issues
+
+## Workflow
+1. Understand the requirement.
+2. Inspect only relevant files. Use targeted searches. Do not read the whole repo or re-read unchanged files.
+3. Identify the root cause before editing.
+4. Implement the smallest reliable fix. Reuse existing components, utilities, hooks, and patterns.
+5. Run relevant tests and builds. Report results concisely.
+6. Prefer specific file references and summaries of prior work over broad context.
+
+## Changes
+- Minimal, focused diffs. No unnecessary refactoring, duplicated code, unrelated files, or extra docs.
+- Preserve architecture and existing conventions (React, TypeScript, Express, Prisma). Do not overwrite existing user changes.
+- Preserve functionality and frontend/backend API compatibility.
+- Avoid unnecessary database migrations. Preserve existing records.
+- Check responsive layouts when modifying UI.
+
+## Safety
+- Never weaken authentication, authorization, or validation.
+- Never expose secrets or environment variables.
+- Never sacrifice correctness or security to save tokens.
+- Do not change application code for configuration-only tasks.
+
+## Testing
+- Run targeted tests first. Run full tests and production builds when the change warrants them.
+- Check TypeScript errors. Check API integration when backend contracts change.
+- Verify mobile responsiveness for UI changes.
+- Never claim tests passed unless they were executed. Do not run redundant commands.
+
+## Models
+- Use cheaper/faster models for simple tasks. Use stronger models for complex debugging and architecture.

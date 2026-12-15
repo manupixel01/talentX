@@ -11,6 +11,8 @@ export function SettingsPage() {
     default_team_max_members: '15',
     allow_team_leave: 'true',
     allow_student_self_register: 'true',
+    competition_tie_rule: 'competition',
+    schedule_buffer_minutes: '0',
   });
   const [initialLoading, setInitialLoading] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -26,6 +28,8 @@ export function SettingsPage() {
           default_team_max_members: res.data.default_team_max_members ?? prev.default_team_max_members,
           allow_team_leave: res.data.allow_team_leave ?? prev.allow_team_leave,
           allow_student_self_register: res.data.allow_student_self_register ?? prev.allow_student_self_register,
+          competition_tie_rule: res.data.competition_tie_rule ?? prev.competition_tie_rule,
+          schedule_buffer_minutes: res.data.schedule_buffer_minutes ?? prev.schedule_buffer_minutes,
         }));
       }
     }).catch(() => toast.error('Failed to load settings'))
@@ -43,6 +47,8 @@ export function SettingsPage() {
         default_team_max_members: settings.default_team_max_members,
         allow_team_leave: settings.allow_team_leave,
         allow_student_self_register: settings.allow_student_self_register,
+        competition_tie_rule: settings.competition_tie_rule,
+        schedule_buffer_minutes: settings.schedule_buffer_minutes,
       });
       toast.success('Settings saved');
     } catch {
@@ -73,6 +79,21 @@ export function SettingsPage() {
         <div>
           <label htmlFor="setting-institution-name" className="form-label">Institution Name</label>
           <input id="setting-institution-name" value={settings.institution_name || ''} onChange={e => setSettings({ ...settings, institution_name: e.target.value })} className="form-input" />
+        </div>
+        <div>
+          <label htmlFor="setting-schedule-buffer" className="form-label">Minimum Schedule Buffer (minutes)</label>
+          <input id="setting-schedule-buffer" type="number" min={0} max={240} value={settings.schedule_buffer_minutes || '0'} onChange={e => setSettings({ ...settings, schedule_buffer_minutes: e.target.value })} className="form-input" />
+          <p className="mt-1 text-xs text-gray-500">Used by venue and participant conflict checks.</p>
+        </div>
+
+        <div>
+          <label htmlFor="setting-tie-rule" className="form-label">Competition Tie Ranking</label>
+          <select id="setting-tie-rule" value={settings.competition_tie_rule || 'competition'} onChange={e => setSettings({ ...settings, competition_tie_rule: e.target.value })} className="form-input">
+            <option value="competition">Competition ranking (1, 1, 3)</option>
+            <option value="dense">Dense ranking (1, 1, 2)</option>
+            <option value="ordinal">Separate tied places by student ID</option>
+          </select>
+          <p className="mt-1 text-xs text-gray-500">Applies to future event finalizations and points standings.</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>

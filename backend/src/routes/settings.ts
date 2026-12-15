@@ -19,6 +19,8 @@ const EDITABLE_SETTING_KEYS = new Set([
   'allow_team_leave',
   'allow_student_self_register',
   'supported_sports',
+  'competition_tie_rule',
+  'schedule_buffer_minutes',
 ]);
 
 router.put('/team-limits', authenticateToken, requireAdmin, async (req: any, res) => {
@@ -107,6 +109,13 @@ router.put('/', authenticateToken, requireSuperAdmin, async (req: any, res) => {
       } else if (key === 'allow_team_leave' || key === 'allow_student_self_register') {
         if (strVal !== 'true' && strVal !== 'false') {
           return res.status(400).json({ error: `${key} must be "true" or "false"` });
+        }
+      } else if (key === 'competition_tie_rule' && !['competition', 'dense', 'ordinal'].includes(strVal)) {
+        return res.status(400).json({ error: 'competition_tie_rule must be competition, dense, or ordinal' });
+      } else if (key === 'schedule_buffer_minutes') {
+        const parsed = Number(strVal);
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > 240) {
+          return res.status(400).json({ error: 'schedule_buffer_minutes must be an integer between 0 and 240' });
         }
       }
       updates.push([key, strVal]);

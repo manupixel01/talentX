@@ -307,7 +307,7 @@ export function AdminAnalyticsSection() {
   const showSection = (tab: AnalyticsTab) => activeTab === 'all' || activeTab === tab;
 
   return (
-    <section className="space-y-6" aria-label="Admin Analytics Section">
+    <section className="space-y-6 animate-fade-in" aria-label="Admin Analytics Section">
       {/* Header & Exports */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -354,7 +354,7 @@ export function AdminAnalyticsSection() {
       </div>
 
       {/* Filters Bar */}
-      <div className="card">
+      <div className="card animate-sheet-up">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
             <Filter size={15} className="text-indigo-600" />
