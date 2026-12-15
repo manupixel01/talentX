@@ -11,3 +11,9 @@ backups/
 *.dump
 .DS_Store
 .vscode/
+coverage/
+.vercel/
+.idea/
+*.log
+npm-debug.log*
+*.tsbuildinfo

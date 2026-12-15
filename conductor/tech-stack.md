@@ -50,7 +50,7 @@
 4. **Large Monolithic Modules:** `backend/src/routes/relay.ts` (1,331 lines), `backend/src/routes/students.ts` (1,000+ lines), `StudentsPage.tsx`, and `AdminAnalyticsSection.tsx` can be decomposed into smaller service/component modules.
 5. **Frontend Auth Storage & Hardcoded Prod Fallback:** JWT and user objects are persisted in `localStorage`, and `frontend/src/lib/api.ts` falls back to `https://talent-x-backend.vercel.app` when `VITE_API_URL` is unset in production builds.
 6. **Linting & Frontend UI Test Coverage Gaps:** No ESLint/Prettier config is configured; frontend automated testing is currently limited to `frontend/tests/pdf_export.test.mjs`.
-7. **Legacy Migration/Scaffold Files:** `frontend/generate_frontend.py` (hardcoded legacy path) and `better-sqlite3` runtime dependency remain in the codebase.
+7. **Legacy Migration Tooling:** `better-sqlite3` remains a runtime dependency for the read-only SQLite-to-PostgreSQL migration utility.
 
 ## 7. Unverified Implementation Details (Requires Source Read Before Modification)
 - Exact logic in `backend/src/lib/participationLimits.ts`, `backend/src/lib/studentLogic.ts`, `backend/src/lib/competition.ts`, `backend/src/routes/results.ts`, `backend/src/routes/points.ts`, `backend/src/routes/tournaments.ts`, `backend/src/routes/group-registrations.ts`, and `backend/src/routes/students.ts` was not audited line-by-line during setup.

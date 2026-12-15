@@ -16,11 +16,11 @@
 - Impact: Weakens TypeScript `strict: true` guarantees on request/query payloads and makes transaction boundaries easy to split accidentally
 - Fix approach: Standardize `AuthRequest` / typed DTO interfaces on route handlers and keep all reads/writes for a mutation inside a single `prisma.$transaction()`
 
-**Legacy SQLite & Scaffold Artifacts:**
-- Issue: Pre-PostgreSQL SQLite scripts (one containing the old `COMPUTER HARDWARE ENGEENING` typo), a hardcoded local path Python generator, and `better-sqlite3` remain in production dependencies
-- Files: `backend/update_arts.js`, `backend/src/scripts/migrate.js`, `frontend/generate_frontend.py`, `backend/package.json`
-- Impact: Native C++ `better-sqlite3` build slows installs and risks native ABI issues on Node upgrades; dead scripts confuse contributors
-- Fix approach: Remove `frontend/generate_frontend.py`, `backend/update_arts.js`, and `backend/src/scripts/migrate.js` once SQLite migration is complete, and move `better-sqlite3` to optional/dev tooling if only needed for one-time migration
+**Legacy SQLite Migration Tooling:**
+- Issue: The SQLite migration scripts and `better-sqlite3` remain alongside the PostgreSQL application
+- Files: `backend/src/scripts/migrate.js`, `backend/src/scripts/migrate_sqlite_to_postgres.ts`, `backend/package.json`
+- Impact: Native C++ `better-sqlite3` build slows installs and risks native ABI issues on Node upgrades
+- Fix approach: Confirm migration needs before removing `backend/src/scripts/migrate.js` or changing the `better-sqlite3` dependency; the unused frontend scaffold and destructive legacy Arts updater have been removed
 
 **Missing Lint & Formatting Automation:**
 - Issue: No ESLint, Prettier, or Biome configuration exists in root, `backend/`, or `frontend/`, and `frontend/tsconfig.json` disables `noUnusedLocals` and `noUnusedParameters`

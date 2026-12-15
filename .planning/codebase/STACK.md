@@ -9,8 +9,7 @@
 
 **Secondary:**
 - SQL (PostgreSQL DDL/DML) - Prisma schema migrations and raw `pg.Pool` queries (`backend/prisma/migrations/**`, `backend/src/db/database.ts`)
-- JavaScript (CommonJS `.cjs`, ES Module `.mjs`, `.js`) - Node test runner suites (`backend/tests/*.cjs`, `frontend/tests/*.mjs`), Tailwind/PostCSS configs (`frontend/tailwind.config.js`, `frontend/postcss.config.js`), utility scripts (`backend/src/scripts/migrate.js`, `backend/update_arts.js`)
-- Python 3 - Legacy frontend scaffolding script (`frontend/generate_frontend.py`)
+- JavaScript (CommonJS `.cjs`, ES Module `.mjs`, `.js`) - Node test runner suites (`backend/tests/*.cjs`, `frontend/tests/*.mjs`), Tailwind/PostCSS configs (`frontend/tailwind.config.js`, `frontend/postcss.config.js`), migration utility (`backend/src/scripts/migrate.js`)
 - Bash - Local dev launcher and Cloudflare tunnel helper (`start.sh`, `tunnel.sh`)
 
 ## Runtime
