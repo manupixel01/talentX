@@ -1,3 +1,4 @@
+import { StaggerGroup } from '../../components/motion/Transitions';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -59,7 +60,7 @@ export function StudentDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-emerald-700 text-white rounded-xl p-5 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+      <div className="tx-hero text-white rounded-2xl p-5 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold mb-2 break-words">Welcome, {data?.profile?.name}!</h2>
           <p className="text-emerald-100">
@@ -72,12 +73,12 @@ export function StudentDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+      <StaggerGroup className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
         <StatCard label="Registered Events" value={data?.registeredEventsCount || 0} icon={Calendar} color="blue" sub={`${summary.approved} approved · ${summary.pending} pending`} />
         <StatCard label="My Sports Teams" value={data?.myTeams?.length || 0} icon={Users} color="indigo" sub={`${data?.pendingTeamInvitations?.length || 0} pending invites`} />
         <StatCard label="Total Points" value={data?.totalPoints || 0} icon={Award} color="amber" sub={`Rank #${data?.rank || '-'}`} />
         <StatCard label="Certificates" value={data?.certificatesCount || 0} icon={FileText} color="purple" sub={`${data?.results?.length || 0} finalized results`} />
-      </div>
+      </StaggerGroup>
 
       {/* Pending Team Invitations */}
       {(data?.pendingTeamInvitations?.length ?? 0) > 0 && (

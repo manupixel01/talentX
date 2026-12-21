@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { Event } from '../types';
 import toast from 'react-hot-toast';
 import { Users, Search, X, CheckCircle, Loader, AlertCircle, UserPlus } from 'lucide-react';
-import { useScrollLock } from '../hooks/useScrollLock';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { formatChestNumber } from '../lib/utils';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motionPresets } from './motion/Transitions';
 
 interface LookedUpStudent {
   id: number;
@@ -23,6 +25,7 @@ interface Props {
 }
 
 export function GroupRegistrationModal({ isOpen, onClose, event }: Props) {
+  const reduced = useReducedMotion();
   const queryClient = useQueryClient();
   const requiredMembers = (event.group_size || 1) - 1; // excluding the leader
 
@@ -78,24 +81,16 @@ export function GroupRegistrationModal({ isOpen, onClose, event }: Props) {
 
   const allResolved = slots.every(s => s.student !== null) && teamName.trim().length > 0;
 
-  useScrollLock(isOpen);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  useDialogA11y(isOpen, handleClose);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Group Registration">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
+    <AnimatePresence>
+    {isOpen && <motion.div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Group Registration"
+      initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.div variants={motionPresets.dialog} initial={reduced ? false : 'hidden'} animate="visible" exit={reduced ? undefined : 'exit'}
+        className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-700 to-teal-600 p-6 text-white shrink-0">
+        <div className="tx-role-banner bg-gradient-to-r from-emerald-700 to-teal-600 p-6 text-white shrink-0">
           <div className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-2">
               <Users size={22} />
@@ -261,7 +256,8 @@ export function GroupRegistrationModal({ isOpen, onClose, event }: Props) {
             </>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>}
+    </AnimatePresence>
   );
 }

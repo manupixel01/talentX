@@ -1,7 +1,7 @@
 import React, { Component, Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
-import { LoadingSpinner } from './components/ui/LoadingSpinner';
+import { LoadingSkeleton } from './components/ui/LoadingSkeleton';
 import { lazyNamed } from './lib/lazyNamed';
 import { getPageTitle } from './lib/pageTitles';
 import api from './lib/api';
@@ -60,8 +60,8 @@ class AppErrorBoundary extends Component<
 
 function RouteFallback() {
   return (
-    <div className="min-h-[50vh] flex items-center justify-center">
-      <LoadingSpinner />
+    <div className="min-h-[50vh] p-4 sm:p-6">
+      <LoadingSkeleton />
     </div>
   );
 }

@@ -31,8 +31,10 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h2 className="text-2xl font-bold text-gray-900">{dashboardTitle}</h2>
+      <div className="tx-hero rounded-2xl p-5 sm:p-7">
+        <p className="text-xs font-semibold uppercase tracking-widest">TalentX workspace</p>
+        <h2 className="mt-1 text-2xl font-bold sm:text-3xl">{dashboardTitle}</h2>
+        <p className="mt-2 text-sm">Manage campus events, participation, and reports.</p>
       </div>
 
       <section aria-labelledby="needs-attention-heading" className="space-y-3">

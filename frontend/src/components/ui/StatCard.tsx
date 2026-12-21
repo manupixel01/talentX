@@ -9,7 +9,7 @@ export function StatCard({ label, value, icon: Icon, color = 'indigo', sub }: { 
     red: 'bg-red-50 text-red-600',
   };
   return (
-    <div className="card">
+    <div className="card tx-lift">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-gray-500 font-medium">{label}</p>

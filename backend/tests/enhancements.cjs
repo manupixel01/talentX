@@ -4,6 +4,7 @@ const { prepareTestDatabase } = require('./helpers/pg_setup.cjs');
 
 let server;
 let closeDB;
+const futureDate = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
 after(async () => {
   if (server) server.close();
@@ -148,15 +149,15 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   }, admin)).status, 409);
 
   const artsEv = await request('/events', 'POST', {
-    name: 'Classical Solo Dance', category_id: 1, date: '2026-12-21', time: '14:00', venue: 'Stage 1',
-    academic_year: '2026-2027', registration_deadline: '2026-12-18',
+    name: 'Classical Solo Dance', category_id: 1, date: futureDate(4), time: '14:00', venue: 'Stage 1',
+    academic_year: '2026-2027', registration_deadline: futureDate(1),
     first_place_points: 10, second_place_points: 6, third_place_points: 3,
   }, admin);
   assert.equal(artsEv.status, 201);
   const artsEvId = artsEv.data.id;
 
   const sportsEv = await request('/events', 'POST', {
-    name: 'Badminton Singles', category_id: badmintonCat.rows[0].id, date: '2026-12-22', time: '09:00', venue: 'Indoor Court', group_size: 1,
+    name: 'Badminton Singles', category_id: badmintonCat.rows[0].id, date: futureDate(5), time: '09:00', venue: 'Indoor Court', group_size: 1,
     academic_year: '2026-2027', first_place_points: 8, second_place_points: 5,
   }, admin);
   assert.equal(sportsEv.status, 201);
@@ -172,7 +173,7 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
 
   const calAll = await request('/calendar', 'GET', undefined, tokAlice);
   assert.equal(calAll.status, 200);
-  assert.ok(calAll.data.some((x) => x.event_type === 'deadline' && x.date === '2026-12-18'));
+  assert.ok(calAll.data.some((x) => x.event_type === 'deadline' && x.date === futureDate(1)));
   assert.ok(calAll.data.some((x) => x.event_type === 'arts' && x.title === 'Classical Solo Dance'));
   assert.ok(calAll.data.some((x) => x.event_type === 'sports' && x.title === 'Badminton Singles'));
 

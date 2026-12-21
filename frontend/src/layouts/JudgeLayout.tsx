@@ -1,3 +1,5 @@
+import { ThemeControl } from '../theme/ThemeProvider';
+import { PageTransition } from '../components/motion/Transitions';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
@@ -55,7 +57,7 @@ export default function JudgeLayout() {
   ];
 
   const Sidebar = () => (
-    <div className="flex flex-col h-full bg-slate-800 text-white">
+    <div className="flex flex-col h-full tx-sidebar text-white">
       <div className="p-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center"><Award size={20} /></div>
@@ -84,14 +86,15 @@ export default function JudgeLayout() {
     <div className="flex min-h-[100dvh] bg-gray-50">
       <div className="hidden md:flex md:w-64 md:flex-shrink-0 md:sticky md:top-0 md:h-[100dvh] flex-col"><Sidebar /></div>
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
+        <header className="tx-topbar sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
           <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">TalentX · Judge Portal</h1>
+          <ThemeControl />
           <NotificationBell notificationsPath="/judge/notifications" />
           <span className="text-sm text-gray-500 hidden sm:block truncate max-w-40">{user?.name}</span>
         </header>
         <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6">
           <Suspense fallback={<LoadingSpinner />}>
-            {profileLoading ? <LoadingSpinner /> : profileError ? <div className="card text-center text-red-600">Unable to verify your judge profile. Please refresh or contact the administrator.</div> : !profileComplete ? <JudgeProfilePage onboarding /> : <Routes>
+            {profileLoading ? <LoadingSpinner /> : profileError ? <div className="card text-center text-red-600">Unable to verify your judge profile. Please refresh or contact the administrator.</div> : !profileComplete ? <JudgeProfilePage onboarding /> : <PageTransition><Routes location={location}>
               <Route index element={<JudgeDashboard />} />
               <Route path="instructions" element={<InstructionsPage />} />
               <Route path="events" element={<JudgeEventsPage />} />
@@ -103,7 +106,7 @@ export default function JudgeLayout() {
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="profile" element={<JudgeProfilePage />} />
               <Route path="*" element={<NotFoundPage embedded />} />
-            </Routes>}
+            </Routes></PageTransition>}
           </Suspense>
         </main>
         {profileComplete && moreOpen && (

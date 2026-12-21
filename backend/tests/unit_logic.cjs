@@ -223,5 +223,6 @@ test('student registration requires and validates every visible field and shows 
     assert.ok(registerFormSrc.includes(`fieldErrors.${field}`), `Missing field-specific validation for ${field}`);
   }
   assert.match(registerFormSrc, /focusFirstInvalidField/);
-  assert.ok(loginSrc.includes('First time logging in? Your default password is 123. You will be asked to change it after your first successful login.'));
+  assert.ok(loginSrc.includes('On your first sign-in, you will be asked to set a personal password.'));
+  assert.doesNotMatch(loginSrc, /default password is\s+123/i);
 });

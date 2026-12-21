@@ -1,3 +1,6 @@
+import { StaggerGroup } from '../components/motion/Transitions';
+import { ThemeControl } from '../theme/ThemeProvider';
+import { PageTransition } from '../components/motion/Transitions';
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Users, LogOut, Award, UserRound, KeyRound, UserCheck, MoreHorizontal, X, Trophy, ClipboardList, Bell, Shield, CalendarDays, Medal } from 'lucide-react';
@@ -37,10 +40,11 @@ function TutorHome() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="tx-hero rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Department Overview</h2>
-          <p className="text-gray-500 mt-1">{data?.departmentName || data?.departmentCode} — Student participation, sports teams, and tournaments.</p>
+          <p className="text-xs font-semibold uppercase tracking-widest">Tutor workspace</p>
+          <h2 className="mt-1 text-2xl font-bold sm:text-3xl">Department Overview</h2>
+          <p className="mt-1">{data?.departmentName || data?.departmentCode} — Student participation, sports teams, and tournaments.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <NavLink to="/tutor/students" className="btn-secondary"><Users size={16} /> Students</NavLink>
@@ -48,11 +52,11 @@ function TutorHome() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <StaggerGroup className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Department Students" value={data?.totalStudents ?? 0} icon={Users} color="indigo" sub={`${data?.pendingStudentApprovals ?? 0} pending approvals`} />
         <StatCard label="Approved Participation" value={data?.departmentRegistrations ?? 0} icon={Award} color="green" sub={`${data?.departmentPoints ?? 0} total points`} />
         <StatCard label="Sports Teams" value={data?.departmentTeams?.length ?? 0} icon={Shield} color="blue" />
-      </div>
+      </StaggerGroup>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card space-y-3">
@@ -161,7 +165,7 @@ export default function TutorLayout() {
   const isMoreRoute = moreMobileItems.some(item => location.pathname === item.to || location.pathname.startsWith(item.to + '/'));
 
   const Sidebar = () => (
-    <aside className="flex flex-col h-full bg-gray-900 text-white">
+    <aside className="flex flex-col h-full tx-sidebar text-white">
       <div className="p-5 border-b border-white/10 flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center"><Award size={20}/></div>
         <div><p className="font-bold">TalentX</p><p className="text-xs text-gray-400">Department Tutor</p></div>
@@ -177,14 +181,15 @@ export default function TutorLayout() {
   return <div className="flex min-h-[100dvh] bg-gray-50">
     <div className="hidden md:flex md:w-64 md:flex-shrink-0 md:sticky md:top-0 md:h-[100dvh]"><Sidebar /></div>
     <div className="flex-1 min-w-0 flex flex-col">
-      <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-3 min-h-14">
+      <header className="tx-topbar sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-3 min-h-14">
         <h1 className="font-semibold text-gray-800 text-sm sm:text-base truncate flex-1">TalentX · Department Tutor Portal</h1>
-        <NotificationBell notificationsPath="/tutor/notifications" />
+        <ThemeControl />
+          <NotificationBell notificationsPath="/tutor/notifications" />
         <span className="hidden sm:block text-sm text-gray-500 truncate max-w-48">{user?.name}</span>
       </header>
       <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6">
         <Suspense fallback={<LoadingSpinner />}>
-          <Routes>
+          <PageTransition><Routes location={location}>
           <Route index element={<TutorHome/>}/>
           <Route path="students" element={<StudentsPage/>}/>
           <Route path="students/:id" element={<StudentDetail/>}/>
@@ -198,7 +203,7 @@ export default function TutorLayout() {
           <Route path="change-password" element={<TutorAccountPage section="password"/>}/>
           <Route path="student-approvals" element={<TutorAccountPage section="approvals"/>}/>
           <Route path="*" element={<NotFoundPage embedded />}/>
-          </Routes>
+          </Routes></PageTransition>
         </Suspense>
       </main>
       {moreOpen && (

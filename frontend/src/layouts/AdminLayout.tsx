@@ -1,3 +1,5 @@
+import { ThemeControl } from '../theme/ThemeProvider';
+import { PageTransition } from '../components/motion/Transitions';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { LogOut, LayoutDashboard, Users, UserCog, UserRound, UserMinus, Gavel, BookOpen, Calendar, ClipboardList, Star, BarChart3, Award, FileText, Settings, Shield, ShieldCheck, MoreHorizontal, X, Trophy, Bell, CalendarDays, Medal } from 'lucide-react';
@@ -103,7 +105,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
   };
 
   const Sidebar = () => (
-    <div className="flex flex-col h-full bg-gray-900 text-white">
+    <div className="flex flex-col h-full tx-sidebar text-white">
       <div className="p-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center">
@@ -149,14 +151,15 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
         <Sidebar />
       </div>
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
+        <header className="tx-topbar sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 min-h-14">
           <h1 className="font-semibold text-gray-800 flex-1 min-w-0 text-sm sm:text-base truncate">TalentX</h1>
+          <ThemeControl />
           <NotificationBell notificationsPath={`${base}/notifications`} />
           <span className="text-sm text-gray-500 hidden sm:block">{user?.name}</span>
         </header>
         <main className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-6">
           <Suspense fallback={<LoadingSpinner />}>
-            <Routes>
+            <PageTransition><Routes location={location}>
             <Route index element={<AdminDashboard />} />
             <Route path="instructions" element={<InstructionsPage />} />
             <Route path="students" element={<StudentsPage />} />
@@ -185,7 +188,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
             {isSuperAdmin && <Route path="settings" element={<SettingsPage />} />}
             <Route path="account" element={<AdminAccountPage />} />
             <Route path="*" element={<NotFoundPage embedded />} />
-            </Routes>
+            </Routes></PageTransition>
           </Suspense>
         </main>
         {moreOpen && (

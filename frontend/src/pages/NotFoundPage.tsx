@@ -45,7 +45,7 @@ export function NotFoundPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-50 to-indigo-50 flex items-center justify-center p-4">
+    <div className="min-h-[100dvh] tx-public-surface flex items-center justify-center p-4">
       {card}
     </div>
   );

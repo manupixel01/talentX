@@ -59,7 +59,7 @@ export function StudentProfile() {
         />
         <h3 className="text-2xl font-bold">{student.name}</h3>
         <p className="text-gray-500 mb-4">{student.student_id}</p>
-        <span className="inline-block px-4 py-1.5 bg-gray-900 text-white rounded-full font-mono font-bold text-lg tracking-widest shadow-sm">
+        <span className="inline-block px-4 py-1.5 bg-slate-900 text-white rounded-full font-mono font-bold text-lg tracking-widest shadow-sm">
           CHEST: {formatChestNumber(student.chest_number) || 'TBA'}
         </span>
       </div>

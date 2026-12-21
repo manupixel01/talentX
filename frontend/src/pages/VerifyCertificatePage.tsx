@@ -1,3 +1,4 @@
+import { ThemeControl } from '../theme/ThemeProvider';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, ShieldAlert, Search, Award, ArrowLeft } from 'lucide-react';
@@ -77,12 +78,13 @@ export function VerifyCertificatePage() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-slate-50 to-indigo-50 flex flex-col items-center justify-center p-4">
+    <div className="min-h-[100dvh] tx-public-surface flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-xl space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Link to="/login" className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline">
             <ArrowLeft size={16} /> Back to Portal Login
           </Link>
+          <ThemeControl />
         </div>
 
         <div className="card space-y-5">

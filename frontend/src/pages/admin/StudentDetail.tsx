@@ -8,7 +8,6 @@ import { DEPARTMENTS, SEMESTERS } from '../../lib/constants';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { Modal } from '../../components/ui/Modal';
 import { formatChestNumber, getMedalEmoji } from '../../lib/utils';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
@@ -91,7 +90,6 @@ export function StudentDetail() {
   const [showEdit, setShowEdit] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
 
   const { data: student, isLoading, isError, refetch } = useQuery({
     queryKey: ['student', id],
@@ -105,10 +103,9 @@ export function StudentDetail() {
 
   const resetPasswordMut = useMutation({
     mutationFn: () => api.post(`/students/${id}/reset-password`),
-    onSuccess: (res) => {
+    onSuccess: () => {
       setConfirmReset(false);
-      setTempPassword(res.data?.temporary_password || null);
-      toast.success('Temporary password generated. Existing sessions invalidated.');
+      toast.success('Password reset successfully. Student must change it on next sign-in.');
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
   });
@@ -269,34 +266,11 @@ export function StudentDetail() {
         onClose={() => setConfirmReset(false)}
         onConfirm={() => { if (!resetPasswordMut.isPending) resetPasswordMut.mutate(); }}
         title="Reset Student Password"
-        message={`Generate a new unique temporary password for ${student.name}? Active sessions will be invalidated and the student must change it on next login.`}
+        message={`Reset the password for ${student.name}? Active sessions will be invalidated and the student must change it on next login.`}
         confirmLabel="Reset Password"
         variant="warning"
         isLoading={resetPasswordMut.isPending}
       />
-
-      <Modal isOpen={!!tempPassword} onClose={() => setTempPassword(null)} title="Temporary Password Generated" size="sm">
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Share this unique temporary password securely with <strong>{student.name}</strong>:
-          </p>
-          <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-center">
-            <code className="font-mono font-bold text-indigo-700 text-base break-all">{tempPassword}</code>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (tempPassword) navigator.clipboard?.writeText(tempPassword).then(() => toast.success('Copied')).catch(() => {});
-              }}
-              className="btn-secondary flex-1"
-            >
-              Copy
-            </button>
-            <button type="button" onClick={() => setTempPassword(null)} className="btn-primary flex-1">Done</button>
-          </div>
-        </div>
-      </Modal>
 
       <ConfirmDialog
         isOpen={confirmDeactivate}

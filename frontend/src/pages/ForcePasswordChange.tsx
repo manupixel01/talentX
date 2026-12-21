@@ -1,3 +1,4 @@
+import { ThemeControl } from '../theme/ThemeProvider';
 import React, { useState } from 'react';
 import { KeyRound, Loader, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -78,8 +79,9 @@ export default function ForcePasswordChange() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-emerald-900 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 sm:p-8">
+    <div className="tx-auth-shell min-h-[100dvh] flex items-center justify-center p-4">
+      <div className="tx-auth-tools"><ThemeControl /></div>
+      <div className="tx-auth-card w-full max-w-md rounded-2xl p-6 sm:p-8">
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center w-14 h-14 bg-emerald-100 rounded-2xl mb-4">
             <KeyRound size={28} className="text-emerald-600" />

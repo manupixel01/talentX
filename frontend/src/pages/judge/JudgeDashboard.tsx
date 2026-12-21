@@ -1,3 +1,4 @@
+import { StaggerGroup } from '../../components/motion/Transitions';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -21,17 +22,17 @@ export function JudgeDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-blue-600 text-white rounded-xl p-6 sm:p-8 shadow-sm">
+      <div className="tx-hero text-white rounded-2xl p-6 sm:p-8 shadow-sm">
         <h2 className="text-2xl sm:text-3xl font-bold mb-2">Welcome, {user?.name}!</h2>
         <p className="text-blue-100">Here's your judging and match officiating overview.</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+      <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatCard label="Assigned Events" value={data?.totalEvents ?? data?.assignedEvents?.length ?? 0} icon={Calendar} color="blue" />
         <StatCard label="Pending Scoring" value={data?.pendingScores || 0} icon={Edit3} color="amber" />
         <StatCard label="Completed Events" value={data?.submittedCount || 0} icon={CheckCircle} color="green" />
         <StatCard label="Assigned Matches" value={data?.assignedMatches?.length || 0} icon={Trophy} color="purple" />
-      </div>
+      </StaggerGroup>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card space-y-3">

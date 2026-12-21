@@ -1,3 +1,5 @@
+import { StaggerGroup } from '../motion/Transitions';
+import { useReducedMotion } from 'framer-motion';
 import React, { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -38,7 +40,7 @@ import api from '../../lib/api';
 import { exportToCSV, exportToPDF } from '../../lib/exportUtils';
 import toast from 'react-hot-toast';
 
-const CHART_COLORS = ['#4f46e5', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#ef4444', '#f97316'];
+const CHART_COLORS = ['var(--tx-chart-indigo)', 'var(--tx-chart-emerald)', 'var(--tx-chart-amber)', 'var(--tx-chart-violet)', 'var(--tx-chart-cyan)', 'var(--tx-chart-pink)', 'var(--tx-chart-red)', 'var(--tx-chart-orange)'];
 
 export interface AnalyticsFiltersState {
   academic_year: string;
@@ -133,6 +135,7 @@ function OverviewMetricCard({
 }
 
 export function AdminAnalyticsSection() {
+  const reducedMotion = useReducedMotion();
   const [filters, setFilters] = useState<AnalyticsFiltersState>({
     academic_year: '',
     month: '',
@@ -481,7 +484,7 @@ export function AdminAnalyticsSection() {
       ) : (
         <div className="space-y-8">
           {/* 1. Dashboard Overview Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <StaggerGroup className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <OverviewMetricCard
               label="Registered Students"
               metric={overview?.totalRegisteredStudents}
@@ -532,7 +535,7 @@ export function AdminAnalyticsSection() {
               icon={Shield}
               accent="bg-emerald-50 text-emerald-700"
             />
-          </div>
+          </StaggerGroup>
 
           {/* 2. Student Analytics */}
           {showSection('students') && (
@@ -550,8 +553,8 @@ export function AdminAnalyticsSection() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
                           <Legend />
-                          <Bar dataKey="total_students" name="Total Students" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="participating_students" name="Participating Students" fill="#10b981" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="total_students" name="Total Students" fill="var(--tx-chart-indigo)" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="participating_students" name="Participating Students" fill="var(--tx-chart-emerald)" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     ) : (
@@ -567,6 +570,7 @@ export function AdminAnalyticsSection() {
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
+                            isAnimationActive={!reducedMotion}
                             data={accountPieData}
                             dataKey="value"
                             nameKey="name"
@@ -577,8 +581,8 @@ export function AdminAnalyticsSection() {
                             paddingAngle={3}
                             label
                           >
-                            <Cell fill="#10b981" />
-                            <Cell fill="#ef4444" />
+                            <Cell fill="var(--tx-chart-emerald)" />
+                            <Cell fill="var(--tx-chart-red)" />
                           </Pie>
                           <Tooltip />
                         </PieChart>
@@ -612,8 +616,8 @@ export function AdminAnalyticsSection() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
                           <Legend />
-                          <Line type="monotone" dataKey="student_signups" name="Student Signups" stroke="#4f46e5" strokeWidth={2.5} dot={{ r: 3 }} />
-                          <Line type="monotone" dataKey="event_registrations" name="Event Registrations" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line isAnimationActive={!reducedMotion} type="monotone" dataKey="student_signups" name="Student Signups" stroke="var(--tx-chart-indigo)" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line isAnimationActive={!reducedMotion} type="monotone" dataKey="event_registrations" name="Event Registrations" stroke="var(--tx-chart-emerald)" strokeWidth={2.5} dot={{ r: 3 }} />
                         </LineChart>
                       </ResponsiveContainer>
                     ) : (
@@ -676,8 +680,8 @@ export function AdminAnalyticsSection() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
                           <Legend />
-                          <Bar dataKey="registrations_count" name="Arts Registrations" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="unique_participants" name="Unique Participants" fill="#ec4899" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="registrations_count" name="Arts Registrations" fill="var(--tx-chart-violet)" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="unique_participants" name="Unique Participants" fill="var(--tx-chart-pink)" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     ) : (
@@ -697,8 +701,8 @@ export function AdminAnalyticsSection() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
                           <Legend />
-                          <Line type="monotone" dataKey="registrations_count" name="Registrations" stroke="#8b5cf6" strokeWidth={2.5} />
-                          <Line type="monotone" dataKey="participants_count" name="Unique Students" stroke="#ec4899" strokeWidth={2.5} />
+                          <Line isAnimationActive={!reducedMotion} type="monotone" dataKey="registrations_count" name="Registrations" stroke="var(--tx-chart-violet)" strokeWidth={2.5} />
+                          <Line isAnimationActive={!reducedMotion} type="monotone" dataKey="participants_count" name="Unique Students" stroke="var(--tx-chart-pink)" strokeWidth={2.5} />
                         </LineChart>
                       </ResponsiveContainer>
                     ) : (
@@ -755,8 +759,8 @@ export function AdminAnalyticsSection() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
                           <Legend />
-                          <Bar dataKey="team_count" name="Active Teams" fill="#10b981" radius={[4, 4, 0, 0]} />
-                          <Bar dataKey="player_count" name="Accepted Players" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="team_count" name="Active Teams" fill="var(--tx-chart-emerald)" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="player_count" name="Accepted Players" fill="var(--tx-chart-cyan)" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     ) : (
@@ -772,6 +776,7 @@ export function AdminAnalyticsSection() {
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
+                            isAnimationActive={!reducedMotion}
                             data={sportsActivityPieData}
                             dataKey="value"
                             nameKey="name"
@@ -872,7 +877,7 @@ export function AdminAnalyticsSection() {
                           <XAxis dataKey="department_code" tick={{ fontSize: 12 }} />
                           <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                           <Tooltip />
-                          <Bar dataKey="tutor_count" name="Tutors" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                          <Bar isAnimationActive={!reducedMotion} dataKey="tutor_count" name="Tutors" fill="var(--tx-chart-blue)" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     ) : (

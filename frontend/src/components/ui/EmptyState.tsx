@@ -13,7 +13,9 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center text-gray-400 px-4">
-      <Icon size={44} className="mb-3 opacity-40" />
+      <span className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+        <Icon size={30} aria-hidden="true" />
+      </span>
       <p className="text-lg font-medium text-gray-600">{title || message}</p>
       {description && <p className="text-sm mt-1 max-w-md text-gray-500">{description}</p>}
     </div>

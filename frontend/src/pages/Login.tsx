@@ -1,3 +1,4 @@
+import { ThemeControl } from '../theme/ThemeProvider';
 import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
@@ -282,15 +283,16 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-[100dvh] overflow-x-clip bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 px-4 py-8 sm:px-6 sm:py-12">
+    <div className="tx-auth-shell min-h-[100dvh] overflow-x-clip px-4 py-8 sm:px-6 sm:py-12">
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div className="absolute -right-40 -top-48 h-96 w-96 rounded-full bg-emerald-400/10 blur-3xl" />
         <div className="absolute -bottom-48 -left-40 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl" />
       </div>
 
+      <div className="tx-auth-tools"><ThemeControl /></div>
       <main className="relative mx-auto w-full max-w-2xl">
           {token && user && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/10 p-3 text-xs text-white backdrop-blur-sm">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 tx-auth-card rounded-2xl p-3 text-xs text-gray-700">
               <span>Signed in as <strong>{user.name}</strong> ({user.role})</span>
               <div className="flex items-center gap-2">
                 <Link
@@ -315,23 +317,23 @@ export default function Login() {
             <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30 sm:h-[4.5rem] sm:w-[4.5rem]">
               <Award size={36} className="text-white" />
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            <h1 className="tx-auth-title text-3xl font-extrabold tracking-tight sm:text-4xl">
               TalentX
             </h1>
-            <p className="mt-2 text-base text-emerald-100/80 sm:text-lg">Sports, Arts &amp; Track &amp; Field Portal</p>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-300/80">
+            <p className="mt-2 tx-auth-copy text-base sm:text-lg">Sports, Arts &amp; Track &amp; Field Portal</p>
+            <p className="mx-auto mt-2 max-w-xl tx-auth-copy text-sm leading-relaxed">
               Sign in to manage your profile, take part in campus events, and celebrate your achievements.
             </p>
 
             {/* Event category pills */}
             <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-medium">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-xs font-medium">
                 <Music size={11} /> Arts
               </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-medium">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-medium">
                 <Trophy size={11} /> Sports
               </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-medium">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-medium">
                 <Zap size={11} /> Track &amp; Field
               </span>
             </div>
@@ -339,7 +341,7 @@ export default function Login() {
 
           <div className="space-y-5">
           {/* Student login/register card */}
-          <section aria-labelledby="student-card-title" className="overflow-hidden rounded-3xl border border-white/70 bg-white shadow-2xl shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:shadow-emerald-950/25">
+          <section aria-labelledby="student-card-title" className="overflow-hidden tx-auth-card rounded-3xl">
             {/* Tabs */}
             <div className="flex border-b border-gray-100 bg-gray-50/80" role="tablist" aria-label="Student authentication">
               <button
@@ -366,7 +368,7 @@ export default function Login() {
               </button>
             </div>
 
-            <div className="p-5 sm:p-7">
+            <div key={activeTab} className="tx-tab-panel p-5 sm:p-7">
               {activeTab === 'login' ? (
                 <>
                   <div className="mb-6 flex items-start gap-3">
@@ -387,7 +389,7 @@ export default function Login() {
                   <div className="mt-5 flex gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50 p-3.5">
                     <Info size={16} className="mt-0.5 shrink-0 text-emerald-700" />
                     <p className="text-xs leading-relaxed text-emerald-900">
-                      First time logging in? Your default password is 123. You will be asked to change it after your first successful login.
+                      On your first sign-in, you will be asked to set a personal password.
                     </p>
                   </div>
                 </>
@@ -407,7 +409,7 @@ export default function Login() {
           </section>
 
           {/* Public certificate verification entry */}
-          <section aria-labelledby="certificate-card-title" className="rounded-3xl border border-white/70 bg-white/95 p-5 shadow-xl shadow-slate-950/15 transition duration-200 hover:-translate-y-0.5 hover:shadow-emerald-950/25 sm:p-6">
+          <section aria-labelledby="certificate-card-title" className="tx-auth-card tx-lift rounded-3xl p-5 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Award size={22} /></div>
@@ -429,7 +431,7 @@ export default function Login() {
             </Link>
           </div>
 
-          <footer className="mt-8 text-center text-xs text-slate-400/80">
+          <footer className="mt-8 text-center tx-auth-copy text-xs">
             &copy; {new Date().getFullYear()} TalentX. All rights reserved.
           </footer>
       </main>
