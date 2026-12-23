@@ -133,6 +133,24 @@ test('student photo uploads validate bytes, permissions, replacement, removal, a
   assert.equal(fetchedPhoto.headers.get('content-type'), 'image/png');
   assert.equal(fetchedPhoto.headers.get('cache-control'), 'private, no-store');
 
+  const loadPhoto = storage.loadStudentPhoto;
+  try {
+    storage.loadStudentPhoto = async () => ({
+      statusCode: 200,
+      blob: { contentType: 'image/png', size: 8 },
+      stream: new ReadableStream({ start(controller) { controller.error(new Error('Storage interrupted')); } }),
+    });
+    await assert.rejects(async () => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/students/${student.id}/photo`, {
+        headers: { Authorization: `Bearer ${studentAuth}` },
+      });
+      await response.arrayBuffer();
+    });
+  } finally {
+    storage.loadStudentPhoto = loadPhoto;
+  }
+  assert.equal((await request(`/students/${student.id}/photo`, { token: studentAuth })).status, 200);
+
   const tutorCreate = await request('/tutors', {
     method: 'POST', token: admin.token,
     body: { name: 'Photo CHE Tutor', username: 'photo_tutor_che', department_code: 'CHE' },

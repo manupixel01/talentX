@@ -162,6 +162,14 @@ test('security and complete competition workflow', async () => {
   assert.equal((await request('/auth/change-password', 'POST', { currentPassword: 'Admin@123', newPassword: 'Updated@1234' }, before)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, before)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, oldSession)).status, 401);
+  const attempts = await Promise.all(Array.from({ length: 7 }, () =>
+    request('/auth/login', 'POST', { username: 'admin2', password: 'incorrect-password' })
+  ));
+  assert.ok(attempts.some((result) => result.status === 423));
+  const locked = await pool.query("SELECT failed_login_attempts, locked_until FROM users WHERE username = 'admin2'");
+  assert.equal(locked.rows[0].failed_login_attempts, 5);
+  assert.ok(new Date(locked.rows[0].locked_until).getTime() > Date.now());
+  assert.equal((await request('/auth/login', 'POST', { username: 'admin2', password: 'Updated@1234' })).status, 423);
   assert.deepEqual(rankScores([{ student_id: 1, avg_score: 0 }, { student_id: 2, avg_score: 0 }]).map((x) => x.position), [1, 1]);
 });
 

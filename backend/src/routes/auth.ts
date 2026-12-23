@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma, pool, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireAdmin } from '../middleware/auth';
@@ -18,6 +19,15 @@ import {
 } from '../lib/security';
 
 const router = Router();
+
+async function lockLoginUser(tx: Prisma.TransactionClient, id: number) {
+  const rows = await tx.$queryRaw<Array<{
+    id: number; password_hash: string; failed_login_attempts: number; locked_until: Date | null;
+    is_active: boolean; approval_status: string;
+  }>>`SELECT id, password_hash, failed_login_attempts, locked_until, is_active, approval_status
+     FROM users WHERE id = ${id} FOR UPDATE`;
+  return rows[0];
+}
 
 function parseOptionalDate(val: any): Date | null {
   if (!val || typeof val !== 'string' || !val.trim()) return null;
@@ -77,18 +87,20 @@ router.post('/login', async (req: any, res: Response) => {
 
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
-      const resetExpiredCounter = user.locked_until && user.locked_until.getTime() <= Date.now();
-      const nextAttempts = (resetExpiredCounter ? 0 : user.failed_login_attempts) + 1;
-      const shouldLock = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
-      const lockedUntil = shouldLock ? new Date(Date.now() + ACCOUNT_LOCKOUT_DURATION_MS) : null;
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { failed_login_attempts: nextAttempts, locked_until: lockedUntil },
+      const attempt = await prisma.$transaction(async (tx) => {
+        const current = await lockLoginUser(tx, user.id);
+        if (!current || current.password_hash !== user.password_hash) return { changed: true };
+        if (current.locked_until && current.locked_until.getTime() > Date.now()) return { locked: true };
+        const nextAttempts = (current.locked_until ? 0 : current.failed_login_attempts) + 1;
+        const locked = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
+        await tx.user.update({ where: { id: user.id }, data: {
+          failed_login_attempts: nextAttempts,
+          locked_until: locked ? new Date(Date.now() + ACCOUNT_LOCKOUT_DURATION_MS) : null,
+        } });
+        return { locked, nextAttempts };
       });
-
-      if (shouldLock) {
-        await logAction(user.id, 'login_locked', 'user', user.id.toString(), `Account locked for 15 minutes after ${nextAttempts} failed attempts`);
+      if (attempt.locked) {
+        if (attempt.nextAttempts) await logAction(user.id, 'login_locked', 'user', user.id.toString(), `Account locked for 15 minutes after ${attempt.nextAttempts} failed attempts`);
         return res.status(423).json({
           error: 'Account temporarily locked after 5 failed login attempts. Try again in 15 minutes.',
         });
@@ -149,13 +161,20 @@ router.post('/login', async (req: any, res: Response) => {
     const nowMs = BigInt(Date.now());
     const expiresAtMs = BigInt(Date.now() + 7 * 86400000);
 
-    await prisma.$transaction([
-      ...(user.failed_login_attempts > 0 || user.locked_until !== null
-        ? [prisma.user.update({ where: { id: user.id }, data: { failed_login_attempts: 0, locked_until: null } })]
-        : []),
-      prisma.session.deleteMany({ where: { expires_at: { lte: nowMs } } }),
-      prisma.session.create({ data: { id: sessionId, user_id: user.id, expires_at: expiresAtMs } }),
-    ]);
+    const session = await prisma.$transaction(async (tx) => {
+      const current = await lockLoginUser(tx, user.id);
+      if (!current || current.password_hash !== user.password_hash || !current.is_active ||
+          (user.role === 'student' && current.approval_status !== 'approved')) return 'changed';
+      if (current.locked_until && current.locked_until.getTime() > Date.now()) return 'locked';
+      if (current.failed_login_attempts > 0 || current.locked_until) {
+        await tx.user.update({ where: { id: user.id }, data: { failed_login_attempts: 0, locked_until: null } });
+      }
+      await tx.session.deleteMany({ where: { expires_at: { lte: nowMs } } });
+      await tx.session.create({ data: { id: sessionId, user_id: user.id, expires_at: expiresAtMs } });
+      return 'created';
+    });
+    if (session === 'locked') return res.status(423).json({ error: 'Account temporarily locked. Try again later.' });
+    if (session !== 'created') return res.status(401).json({ error: 'Invalid credentials' });
 
     await logAction(user.id, 'login', 'user', user.id.toString(), 'User logged in');
     res.json({ token, user: payload });

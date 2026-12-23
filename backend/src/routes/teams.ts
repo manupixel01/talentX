@@ -686,7 +686,9 @@ router.post('/:id/invite', authenticateToken, async (req: any, res) => {
     await logAction(req.user.id, 'INVITE', 'sports_team_members', `${team.id}-${student.id}`, `Invited PRN ${student.prn} to team ${team.name}`);
     res.status(201).json({ success: true, message: `Invitation sent to ${student.name}` });
   } catch (e: any) {
-    res.status(e.statusCode || (isUniqueViolation(e) ? 409 : 500)).json({ error: e.message });
+    res.status(e.statusCode || (isUniqueViolation(e) ? 409 : 500)).json({
+      error: !e.statusCode && isUniqueViolation(e) ? 'A conflicting team membership already exists' : e.message,
+    });
   }
 });
 

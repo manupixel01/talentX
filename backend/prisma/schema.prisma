@@ -449,9 +449,9 @@ model AuditLog {
   user User? @relation(fields: [user_id], references: [id])
 
   @@index([created_at, action, entity_type], map: "idx_audit_logs_created_action")
-  @@index([actor_role, created_at], map: "idx_audit_logs_actor_role_created")
-  @@index([event_id, created_at], map: "idx_audit_logs_event_created")
-  @@index([user_id, created_at], map: "idx_audit_logs_user_created")
+  @@index([actor_role, created_at(sort: Desc)], map: "idx_audit_logs_actor_role_created")
+  @@index([event_id, created_at(sort: Desc)], map: "idx_audit_logs_event_created")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_audit_logs_user_created")
   @@map("audit_logs")
 }
 
@@ -667,7 +667,7 @@ model WithdrawalRequest {
   decided_by      Int?
   decided_at      DateTime? @db.Timestamptz(6)
   rejection_reason String?
-  registration    EventRegistration @relation(fields: [registration_id], references: [id], onDelete: Cascade)
+  registration    EventRegistration @relation(fields: [registration_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([status, requested_at], map: "idx_withdrawal_requests_status")
   @@index([registration_id], map: "idx_withdrawal_requests_registration")

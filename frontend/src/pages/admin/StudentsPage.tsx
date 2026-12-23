@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { STUDENT_IMPORT_MAX_BYTES, STUDENT_IMPORT_MAX_ROWS, validateWorkbookArchive } from '../../lib/studentImportFile';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
@@ -119,12 +120,18 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
     if (!file) return;
     setLoadingPreview(true);
     setImportSummary(null);
+    setPreview(null);
+    setRawRows([]);
+    setConfirmOverwrite(false);
     try {
+      if (file.size > STUDENT_IMPORT_MAX_BYTES) throw new Error('Import file must be 5 MB or smaller');
+      if (!/\.(csv|xlsx)$/i.test(file.name)) throw new Error('Choose a CSV or Excel workbook');
       let parsed: any[] = [];
       if (file.name.toLowerCase().endsWith('.csv')) {
         const text = await file.text();
         const lines = text.split(/\r?\n/).filter(l => l.trim());
         if (lines.length < 2) throw new Error('CSV must contain a header row and at least one student row');
+        if (lines.length - 1 > STUDENT_IMPORT_MAX_ROWS) throw new Error('Maximum 1000 rows per import batch');
         const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g, '_'));
         for (let i = 1; i < lines.length; i++) {
           const vals = parseCsvLine(lines[i]);
@@ -134,6 +141,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
         }
       } else {
         const [{ default: ExcelJS }, buf] = await Promise.all([import('exceljs'), file.arrayBuffer()]);
+        validateWorkbookArchive(buf);
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(buf);
         const ws = wb.getWorksheet(1);
@@ -145,6 +153,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
         });
         ws.eachRow((row, rowNumber) => {
           if (rowNumber === 1) return;
+          if (parsed.length >= STUDENT_IMPORT_MAX_ROWS) throw new Error('Maximum 1000 rows per import batch');
           const obj: Record<string, any> = {};
           let hasData = false;
           headers.forEach((h, col) => {

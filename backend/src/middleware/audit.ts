@@ -56,6 +56,6 @@ export async function logAction(
     });
   } catch (e) {
     if (tx) throw e;
-    console.error('Audit log error:', e);
+    console.error('Audit log error', e instanceof Error ? e.name : 'Error');
   }
 }

@@ -2,14 +2,30 @@ const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 
+function validateTestDatabaseTarget(baseUrl, explicitTestUrl, dbName) {
+  const parsed = new URL(baseUrl);
+  if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+    throw new Error('Tests require a PostgreSQL URL');
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  const database = decodeURIComponent(parsed.pathname.slice(1));
+  if (!local && (!explicitTestUrl || !/^sports_arts_test_/i.test(database))) {
+    throw new Error('Remote tests require an explicit TEST_DATABASE_URL naming a sports_arts_test_ database');
+  }
+  if (database.toLowerCase() === dbName.toLowerCase()) {
+    throw new Error('Refusing to replace the configured database');
+  }
+  return parsed;
+}
+
 async function prepareTestDatabase(suiteName) {
   const baseUrl =
     process.env.TEST_DATABASE_URL ||
     process.env.DATABASE_URL ||
     'postgresql://postgres:postgres@127.0.0.1:5432/postgres';
 
-  const parsed = new URL(baseUrl);
   const dbName = `sports_arts_test_${suiteName.replace(/[^a-z0-9_]/gi, '_').toLowerCase()}`;
+  const parsed = validateTestDatabaseTarget(baseUrl, Boolean(process.env.TEST_DATABASE_URL), dbName);
   const adminUrl = new URL(parsed.toString());
   adminUrl.pathname = '/postgres';
   adminUrl.search = '';
@@ -56,4 +72,4 @@ async function prepareTestDatabase(suiteName) {
   return suiteUrl.toString();
 }
 
-module.exports = { prepareTestDatabase };
+module.exports = { prepareTestDatabase, validateTestDatabaseTarget };

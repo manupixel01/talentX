@@ -186,7 +186,7 @@ router.post('/withdrawals/bulk', authenticateToken, requireAdmin, async (req: an
       hadSuccess = true;
       results.push({ eventId, studentId, success: true, status: outcome.nextStatus });
     } catch (e: any) {
-      results.push({ eventId, studentId, success: false, error: e.message || 'Failed to process withdrawal' });
+      results.push({ eventId, studentId, success: false, error: 'Failed to process withdrawal' });
     }
   }
   if (hadSuccess) invalidateCachePrefix('points:', 'dashboard:pending-counts');

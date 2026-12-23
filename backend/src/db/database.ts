@@ -71,7 +71,7 @@ export const prisma: PrismaClient =
   globalForDb.__prisma ??
   new PrismaClient({
     datasources: { db: { url: getDatabaseUrl() } },
-    log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+    log: [],
   });
 
 export const pool: Pool = globalForDb.__pgPool ?? new Pool(buildPoolConfig());
@@ -80,7 +80,7 @@ globalForDb.__prisma = prisma;
 globalForDb.__pgPool = pool;
 
 pool.on('error', (err) => {
-  console.error('Unexpected PostgreSQL pool error:', err.message);
+  console.error('Unexpected PostgreSQL pool error', err.name);
 });
 
 export function isUniqueViolation(err: any): boolean {
@@ -230,7 +230,7 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
       });
       if (ownerNow) return { status: 'exists' };
     }
-    const reason = err?.message || 'Unexpected error during owner bootstrap';
+    const reason = 'Unexpected error during owner bootstrap';
     console.warn(`[OWNER BOOTSTRAP WARNING] Owner provisioning failed non-fatally: ${reason}`);
     return { status: 'error', reason };
   }
@@ -280,7 +280,7 @@ export function initDB(): Promise<void> {
       await seed();
     }
 
-    // Safely promote any historical pending event registrations on unlocked events without scores so they remain accessible
+    // Promote legacy pending registrations only while their event remains unlocked.
     await pool.query(
       `UPDATE event_registrations er
        SET approval_status = 'approved'
@@ -320,7 +320,7 @@ export function initDB(): Promise<void> {
     } catch (ownerErr: any) {
       if (isDatabaseConnectionError(ownerErr)) throw ownerErr;
       console.warn(
-        `[OWNER BOOTSTRAP WARNING] Owner provisioning failed non-fatally without blocking API startup: ${ownerErr?.message || 'Unknown error'}`
+        '[OWNER BOOTSTRAP WARNING] Owner provisioning failed non-fatally without blocking API startup.'
       );
     }
   })().catch((err) => {

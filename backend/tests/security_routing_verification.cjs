@@ -210,7 +210,13 @@ const mockPrisma = {
   eventRegistration: {
     findMany: async () => [],
   },
-  $queryRaw: async () => [{ count: 1 }],
+  $queryRaw: async (strings, ...values) => {
+    if (Array.isArray(strings) && strings.join(' ').includes('FOR UPDATE') && strings.join(' ').includes('password_hash')) {
+      const user = state.users.find((item) => item.id === values[0]);
+      return user ? [user] : [];
+    }
+    return [{ count: 1 }];
+  },
   $transaction: async (opOrFn) => (typeof opOrFn === 'function' ? opOrFn(mockPrisma) : Promise.all(opOrFn)),
 };
 

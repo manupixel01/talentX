@@ -3,6 +3,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { initDB, closeDB } from './db/database';
+import { protectErrorResponses } from './middleware/errorResponses';
 
 import authRoutes from './routes/auth';
 import studentRoutes from './routes/students';
@@ -75,6 +76,7 @@ app.use((_req, res, next) => {
 
 app.use(express.json({ limit: '1mb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 100 }));
+app.use('/api', protectErrorResponses);
 app.use(
   '/api',
   rateLimit({
@@ -130,8 +132,11 @@ app.get('/robots.txt', (_req: Request, res: Response) => {
 
 app.get('/sitemap.xml', (req: Request, res: Response) => {
   const host = req.get('host');
-  const proto = req.protocol || 'https';
-  const baseUrl = host ? `${proto}://${host}` : '';
+  if (!host || !/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(host)) {
+    return res.status(400).send('Invalid host');
+  }
+  const proto = req.protocol === 'http' ? 'http' : 'https';
+  const baseUrl = `${proto}://${host}`;
   const urls = ['/login', '/tutor/login', '/verify-certificate'];
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -223,7 +228,7 @@ app.use((req: Request, res: Response) => {
 });
 
 app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-  if (process.env.NODE_ENV !== 'production') console.error(err);
+  if (process.env.NODE_ENV !== 'production') console.error('Request failed', err?.name || 'Error');
   if (err?.message === 'Origin not allowed by CORS') return res.status(403).json({ error: 'Origin not allowed' });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
   if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) return res.status(400).json({ error: 'Malformed JSON request body' });
@@ -249,7 +254,7 @@ if (require.main === module) {
       process.on('SIGTERM', shutdown);
     })
     .catch((err) => {
-      console.error('Failed to initialize PostgreSQL database:', err);
+      console.error('Failed to initialize PostgreSQL database', err instanceof Error ? err.name : 'Error');
       process.exit(1);
     });
 }

@@ -1,6 +1,7 @@
 import express from 'express';
 import { randomUUID } from 'crypto';
 import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireStudentManager, requireStudent } from '../middleware/auth';
@@ -79,9 +80,13 @@ async function sendStudentPhoto(photo: string | null, res: express.Response) {
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    Readable.fromWeb(result.stream as any).pipe(res);
+    await pipeline(Readable.fromWeb(result.stream as any), res);
     return undefined;
   } catch {
+    if (res.headersSent || res.destroyed) {
+      res.destroy();
+      return undefined;
+    }
     return res.status(503).json({ error: 'Profile photo storage is unavailable' });
   }
 }
@@ -1193,7 +1198,9 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
 
     res.json({ created, updated, skipped, errors, createdStudents });
   } catch (e: any) {
-    res.status(isUniqueViolation(e) ? 409 : 500).json({ error: e.message });
+    res.status(isUniqueViolation(e) ? 409 : 500).json({
+      error: isUniqueViolation(e) ? 'A student with these details already exists' : 'Could not import students',
+    });
   }
 });
 
