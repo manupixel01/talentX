@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Modal } from '../../components/ui/Modal';
 import { Registration, GroupInvitation, GroupRegistration, GroupMember } from '../../types';
 import toast from 'react-hot-toast';
 import { Users, CheckCircle, XCircle, Clock, Ban, AlertTriangle } from 'lucide-react';
@@ -32,6 +32,7 @@ const statusClass: Record<string, string> = {
 export function StudentRegistrations() {
   const queryClient = useQueryClient();
   const [withdrawTarget, setWithdrawTarget] = useState<Registration | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['my-registrations'],
@@ -49,10 +50,12 @@ export function StudentRegistrations() {
   });
 
   const withdrawMut = useMutation({
-    mutationFn: (id: number) => api.delete(`/registrations/event/${id}`),
+    mutationFn: (id: number) => api.delete(`/registrations/event/${id}`, { data: { reason: withdrawReason.trim() } }),
     onSuccess: () => {
       toast.success('Withdrawal request submitted');
       setWithdrawTarget(null);
+      setWithdrawReason('');
+      queryClient.invalidateQueries({ queryKey: ['pending-counts'] });
       queryClient.invalidateQueries({ queryKey: ['my-registrations'] });
       queryClient.invalidateQueries({ queryKey: ['student-events'] });
     },
@@ -218,7 +221,7 @@ export function StudentRegistrations() {
                   {r.status === 'registered' && (
                     <button
                       type="button"
-                      onClick={() => setWithdrawTarget(r)}
+                      onClick={() => { setWithdrawReason(''); setWithdrawTarget(r); }}
                       disabled={withdrawMut.isPending}
                       className="btn-sm btn-danger disabled:opacity-50"
                     >
@@ -258,7 +261,7 @@ export function StudentRegistrations() {
                       {r.status === 'registered' && (
                         <button
                           type="button"
-                          onClick={() => setWithdrawTarget(r)}
+                          onClick={() => { setWithdrawReason(''); setWithdrawTarget(r); }}
                           disabled={withdrawMut.isPending}
                           className="btn-sm btn-danger disabled:opacity-50">
                           Request Withdrawal
@@ -282,18 +285,29 @@ export function StudentRegistrations() {
         </div>
       </div>
 
-      {withdrawTarget && (
-        <ConfirmDialog
-          isOpen={!!withdrawTarget}
-          onClose={() => { if (!withdrawMut.isPending) setWithdrawTarget(null); }}
-          onConfirm={() => withdrawMut.mutate(withdrawTarget.event_id)}
-          title="Request Withdrawal"
-          message={`Request withdrawal from "${withdrawTarget.event_name}"? An administrator will need to approve it.`}
-          confirmLabel="Request Withdrawal"
-          variant="danger"
-          isLoading={withdrawMut.isPending}
-        />
-      )}
+      <Modal isOpen={!!withdrawTarget} onClose={() => { if (!withdrawMut.isPending) setWithdrawTarget(null); }} title="Request withdrawal" size="sm">
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">Request withdrawal from {withdrawTarget?.event_name}. An administrator will review your request.</p>
+          <label className="form-label" htmlFor="withdrawal-reason">Reason (at least 5 characters)</label>
+          <textarea id="withdrawal-reason" className="form-input" rows={4} maxLength={300} value={withdrawReason} onChange={e => setWithdrawReason(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" disabled={withdrawMut.isPending} onClick={() => setWithdrawTarget(null)}>Cancel</button>
+            <button type="button" className="btn-danger" disabled={withdrawMut.isPending || withdrawReason.trim().length < 5}
+              onClick={() => withdrawTarget && withdrawMut.mutate(withdrawTarget.event_id)}>Submit request</button>
+          </div>
+        </div>
+      </Modal>
+      {data?.some(r => r.withdrawal_history?.length) && <section className="card space-y-3">
+        <h3 className="font-semibold text-lg">Withdrawal history</h3>
+        {data.flatMap(r => (r.withdrawal_history || []).map(h => <article key={h.id} className="rounded-xl border border-gray-200 p-3 space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2"><strong>{r.event_name}</strong>
+            <span className={`badge ${h.status === 'pending' ? 'badge-amber' : h.status === 'approved' ? 'badge-green' : 'badge-red'}`}>{h.status}</span></div>
+          <p className="text-sm text-gray-500">Requested {new Date(h.requested_at).toLocaleString()}</p>
+          {h.reason && <p className="text-sm">Reason: {h.reason}</p>}
+          {h.decided_at && <p className="text-sm text-gray-500">Decided {new Date(h.decided_at).toLocaleString()}</p>}
+          {h.rejection_reason && <p className="text-sm">Rejection remarks: {h.rejection_reason}</p>}
+        </article>))}
+      </section>}
 
       {/* ── Cancelled / Withdrawn History ── */}
       {cancelledRegs.length > 0 && (

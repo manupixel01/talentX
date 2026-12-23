@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import api from '../lib/api';
 import { useAuthStore } from '../store/authStore';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
+import { Modal } from '../components/ui/Modal';
 
 type PendingStudent = { user_id: number; username: string; student_id: number; student_code: string; prn: string; name: string; department_code: string; department_name: string; semester: number; phone?: string; email?: string };
 
@@ -12,6 +13,8 @@ export default function TutorAccountPage({ section = 'profile' }: { section?: 'p
   const queryClient = useQueryClient();
   const { updateUser } = useAuthStore();
   const tab = section;
+  const [rejectStudent, setRejectStudent] = useState<PendingStudent | null>(null);
+  const [reason, setReason] = useState('');
   const [profile, setProfile] = useState({ name: '', email: '', phone: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const {
@@ -55,8 +58,8 @@ export default function TutorAccountPage({ section = 'profile' }: { section?: 'p
     onError: (e: any) => toast.error(e.response?.data?.error || 'Could not change password')
   });
   const decide = useMutation({
-    mutationFn: async ({ id, status }: { id: number; status: 'approved' | 'rejected' }) => api.put(`/tutors/my/student-approval-requests/${id}`, { status }),
-    onSuccess: (_data, variables) => { toast.success(variables.status === 'approved' ? 'Student approved' : 'Student rejected'); queryClient.invalidateQueries({ queryKey: ['tutor-student-approvals'] }); queryClient.invalidateQueries({ queryKey: ['students'] }); },
+    mutationFn: async ({ id, status, reason }: { id: number; status: 'approved' | 'rejected'; reason?: string }) => api.put(`/tutors/my/student-approval-requests/${id}`, { status, reason }),
+    onSuccess: (_data, variables) => { setRejectStudent(null); setReason(''); queryClient.invalidateQueries({ queryKey: ['pending-counts'] }); toast.success(variables.status === 'approved' ? 'Student approved' : 'Student rejected'); queryClient.invalidateQueries({ queryKey: ['tutor-student-approvals'] }); queryClient.invalidateQueries({ queryKey: ['students'] }); },
     onError: (e: any) => toast.error(e.response?.data?.error || 'Could not update request')
   });
   if (tab === 'profile' && profileLoading) return <LoadingSpinner />;
@@ -98,8 +101,17 @@ export default function TutorAccountPage({ section = 'profile' }: { section?: 'p
         </div>
       ) : requests?.length ? requests.map(s => <div key={s.user_id} className="border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
         <div><p className="font-semibold">{s.name}</p><p className="text-sm text-gray-600">PRN: {s.prn} · Semester {s.semester}</p><p className="text-xs text-gray-500">{s.student_code} · {s.email || s.phone || s.username}</p></div>
-        <div className="flex gap-2"><button type="button" disabled={decide.isPending} onClick={() => decide.mutate({ id: s.user_id, status: 'approved' })} className="btn-sm btn-primary inline-flex items-center gap-1"><Check size={14}/> Approve</button><button type="button" disabled={decide.isPending} onClick={() => { if (confirm(`Reject registration for ${s.name}?`)) decide.mutate({ id: s.user_id, status: 'rejected' }); }} className="btn-sm btn-danger inline-flex items-center gap-1"><X size={14}/> Reject</button></div>
+        <div className="flex gap-2"><button type="button" disabled={decide.isPending} onClick={() => decide.mutate({ id: s.user_id, status: 'approved' })} className="btn-sm btn-primary inline-flex items-center gap-1"><Check size={14}/> Approve</button><button type="button" disabled={decide.isPending} onClick={() => { setReason(''); setRejectStudent(s); }} className="btn-sm btn-danger inline-flex items-center gap-1"><X size={14}/> Reject</button></div>
       </div>) : <p className="text-sm text-gray-500 py-6 text-center">No pending registrations for your department.</p>}
     </div>}
+    <Modal isOpen={!!rejectStudent} onClose={() => { if (!decide.isPending) setRejectStudent(null); }} title="Reject student request" size="sm">
+      <div className="space-y-3">
+        <p>Enter rejection remarks for {rejectStudent?.name}.</p>
+        <label className="form-label" htmlFor="tutor-rejection-reason">Reason (at least 5 characters)</label>
+        <textarea id="tutor-rejection-reason" className="form-input" rows={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)}/>
+        <button type="button" className="btn-danger" disabled={decide.isPending || reason.trim().length < 5}
+          onClick={() => rejectStudent && decide.mutate({ id: rejectStudent.user_id, status: 'rejected', reason: reason.trim() })}>Confirm rejection</button>
+      </div>
+    </Modal>
   </div>;
 }

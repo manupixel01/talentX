@@ -33,6 +33,10 @@ model User {
   is_active             Boolean   @default(true)
   must_change_password  Boolean   @default(false)
   approval_status       String    @default("approved")
+  student_approval_requested_at DateTime? @db.Timestamptz(6)
+  student_approval_decided_by Int?
+  student_approval_decided_at DateTime? @db.Timestamptz(6)
+  student_rejection_reason String?
   failed_login_attempts Int       @default(0)
   locked_until          DateTime? @db.Timestamptz(6)
   created_at            DateTime  @default(now()) @db.Timestamptz(6)
@@ -272,6 +276,7 @@ model EventRegistration {
   student   Student            @relation(fields: [student_id], references: [id])
   event     Event              @relation(fields: [event_id], references: [id])
   group_reg GroupRegistration? @relation(fields: [group_reg_id], references: [id])
+  withdrawal_requests WithdrawalRequest[]
 
   @@unique([student_id, event_id])
   @@index([event_id, approval_status, status], map: "idx_event_regs_event_approval")
@@ -651,4 +656,20 @@ model CalendarEvent {
 
   @@index([event_date, is_active], map: "idx_calendar_events_date")
   @@map("calendar_events")
+}
+
+model WithdrawalRequest {
+  id              Int      @id @default(autoincrement())
+  registration_id Int
+  status          String
+  reason          String?
+  requested_at    DateTime @default(now()) @db.Timestamptz(6)
+  decided_by      Int?
+  decided_at      DateTime? @db.Timestamptz(6)
+  rejection_reason String?
+  registration    EventRegistration @relation(fields: [registration_id], references: [id], onDelete: Cascade)
+
+  @@index([status, requested_at], map: "idx_withdrawal_requests_status")
+  @@index([registration_id], map: "idx_withdrawal_requests_registration")
+  @@map("withdrawal_requests")
 }

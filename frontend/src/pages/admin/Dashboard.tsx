@@ -11,7 +11,7 @@ import { usePendingCounts } from '../../hooks/usePendingCounts';
 
 export function AdminDashboard() {
   const { user } = useAuthStore();
-  const { data: pendingCounts, isLoading: pendingCountsLoading } = usePendingCounts();
+  const { data: pendingCounts, isLoading: pendingCountsLoading, isError: pendingCountsError } = usePendingCounts();
   const dashboardTitle =
     user?.role === 'owner'
       ? 'Owner Dashboard'
@@ -40,17 +40,17 @@ export function AdminDashboard() {
       <section aria-labelledby="needs-attention-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="needs-attention-heading" className="text-lg font-semibold text-gray-900">Needs your attention</h3>
-          {!pendingCountsLoading && pendingCounts?.total === 0 && <span className="badge badge-green">All caught up</span>}
+          {!pendingCountsLoading && !pendingCountsError && pendingCounts?.total === 0 && <span className="badge badge-green">All caught up</span>}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Link to={`/${user?.role}/student-approvals`} className="card group flex items-center gap-4 hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-500">
             <span className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><UserCog size={22} /></span>
-            <span className="flex-1"><span className="block font-semibold text-gray-900">Student Account Requests</span><span className="text-sm text-gray-500">{pendingCountsLoading ? 'Loading count…' : `${pendingCounts?.studentAccountRequests || 0} pending`}</span></span>
+            <span className="flex-1"><span className="block font-semibold text-gray-900">Student Account Requests</span><span className="text-sm text-gray-500">{pendingCountsLoading ? 'Loading counts…' : pendingCountsError ? 'Counts unavailable' : `${pendingCounts?.studentApprovals.total} total · ${pendingCounts?.studentApprovals.pending} pending · ${pendingCounts?.studentApprovals.approved} approved · ${pendingCounts?.studentApprovals.rejected} rejected`}</span></span>
             <ArrowRight size={18} className="text-gray-400 transition-transform group-hover:translate-x-1" />
           </Link>
           <Link to={`/${user?.role}/withdrawals`} className="card group flex items-center gap-4 hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-500">
             <span className="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><UserMinus size={22} /></span>
-            <span className="flex-1"><span className="block font-semibold text-gray-900">Withdrawal Requests</span><span className="text-sm text-gray-500">{pendingCountsLoading ? 'Loading count…' : `${pendingCounts?.withdrawalRequests || 0} pending`}</span></span>
+            <span className="flex-1"><span className="block font-semibold text-gray-900">Withdrawal Requests</span><span className="text-sm text-gray-500">{pendingCountsLoading ? 'Loading counts…' : pendingCountsError ? 'Counts unavailable' : `${pendingCounts?.eventWithdrawals.total} total · ${pendingCounts?.eventWithdrawals.pending} pending · ${pendingCounts?.eventWithdrawals.approved} approved · ${pendingCounts?.eventWithdrawals.rejected} rejected`}</span></span>
             <ArrowRight size={18} className="text-gray-400 transition-transform group-hover:translate-x-1" />
           </Link>
         </div>

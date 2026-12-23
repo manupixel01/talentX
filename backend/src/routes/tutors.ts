@@ -2,6 +2,8 @@ import express from 'express';
 import { prisma, pool, isUniqueViolation } from '../db/database';
 import { authenticateToken, requireAdmin, requireRole } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
+import { decideStudentAccount } from '../lib/studentApproval';
+import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS } from '../lib/studentLogic';
 import { generateTemporaryPassword, hashPassword, validatePasswordStrength } from '../lib/security';
 
@@ -164,36 +166,20 @@ router.get('/my/student-approval-requests', ...requireTutor, async (req: any, re
 router.put('/my/student-approval-requests/:userId', ...requireTutor, async (req: any, res) => {
   const { status } = req.body || {};
   if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'Status must be approved or rejected' });
-  const targetUserId = Number(req.params.userId);
-  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
-    return res.status(404).json({ error: 'Pending student request not found in your department' });
-  }
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (reason.length > 300 || (status === 'rejected' && reason.length < 5))
+    return res.status(400).json({ error: 'A rejection reason of 5 to 300 characters is required' });
+  const userId = Number(req.params.userId);
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(404).json({ error: 'Student request not found' });
   try {
-    const { rows } = await pool.query(
-      `SELECT u.id
-       FROM users u
-       JOIN students s ON s.user_id = u.id
-       WHERE u.id = $1 AND u.role = 'student' AND u.approval_status = 'pending' AND s.department_code = $2`,
-      [targetUserId, req.user.departmentCode]
-    );
-    const target = rows[0];
-    if (!target) return res.status(404).json({ error: 'Pending student request not found in your department' });
-
-    await prisma.user.update({
-      where: { id: target.id },
-      data: { approval_status: status, is_active: status === 'approved' },
-    });
-    await logAction(
-      req.user.id,
-      status === 'approved' ? 'approve_student_account' : 'reject_student_account',
-      'user',
-      String(target.id),
-      `Tutor ${status} student registration for department ${req.user.departmentCode}`
-    );
+    // The existing tutor workflow is restricted to the tutor's assigned department.
+    if (!req.user.departmentCode) return res.status(403).json({ error: 'Department assignment required' });
+    const result = await decideStudentAccount(userId, status, status === 'rejected' ? reason : null,
+      Number(req.user.id), req.user.departmentCode);
+    if (result.code !== 200) return res.status(result.code).json({ error: result.error });
+    invalidateCachePrefix('dashboard:pending-counts');
     res.json({ success: true, message: status === 'approved' ? 'Student approved' : 'Student rejected' });
-  } catch {
-    res.status(500).json({ error: 'Could not update student approval' });
-  }
+  } catch { res.status(500).json({ error: 'Could not update student approval' }); }
 });
 
 router.put('/:id', authenticateToken, requireAdmin, async (req: any, res) => {

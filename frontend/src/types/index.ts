@@ -64,6 +64,11 @@ export interface Registration {
   event_name?: string; category_name?: string; event_group_size?: number;
   date?: string; status: string; registered_at: string;
   group_reg_id?: number | null; team_name?: string | null; group_status?: string | null; group_leader_name?: string | null;
+  withdrawal_request_id?: number | null;
+  withdrawal_history?: Array<{
+    id: number; status: 'pending' | 'approved' | 'rejected'; reason?: string | null;
+    requested_at: string; decided_at?: string | null; rejection_reason?: string | null;
+  }>;
 }
 
 export interface GroupMember {

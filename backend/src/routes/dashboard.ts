@@ -9,34 +9,34 @@ import { getCached, setCached } from '../lib/cache';
 const router = express.Router();
 router.use('/admin-analytics', analyticsRouter);
 
+type RequestCounts = { total: number; pending: number; approved: number; rejected: number };
+type DashboardCounts = { studentAccountRequests: number; withdrawalRequests: number; total: number;
+  studentApprovals: RequestCounts; eventWithdrawals: RequestCounts };
+
 router.get('/pending-counts', authenticateToken, requireAdmin, async (_req, res) => {
   const cacheKey = 'dashboard:pending-counts';
-  const cached = getCached<{ studentAccountRequests: number; withdrawalRequests: number; total: number }>(cacheKey);
+  const cached = getCached<DashboardCounts>(cacheKey);
   if (cached) return res.json(cached);
   try {
-    const [studentRequests, withdrawalRequests] = await Promise.all([
-      pool.query(`
-        SELECT COUNT(*)::int AS count
-        FROM users u
-        JOIN students s ON s.user_id = u.id
-        WHERE u.role = 'student' AND u.approval_status = 'pending'
-      `),
-      pool.query(`
-        SELECT COUNT(*)::int AS count
-        FROM event_registrations
-        WHERE status = 'withdrawal_pending'
-      `),
+    const [students, withdrawals] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE u.approval_status = 'pending')::int AS pending,
+        COUNT(*) FILTER (WHERE u.approval_status = 'approved')::int AS approved,
+        COUNT(*) FILTER (WHERE u.approval_status = 'rejected')::int AS rejected
+        FROM users u JOIN students s ON s.user_id = u.id WHERE u.role = 'student'
+          AND (u.student_approval_requested_at IS NOT NULL OR u.approval_status IN ('pending', 'rejected'))`),
+      pool.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
+        COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
+        COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected FROM withdrawal_requests`),
     ]);
-    const studentAccountRequests = Number(studentRequests.rows[0]?.count || 0);
-    const withdrawals = Number(withdrawalRequests.rows[0]?.count || 0);
+    const studentApprovals: RequestCounts = students.rows[0];
+    const eventWithdrawals: RequestCounts = withdrawals.rows[0];
     res.json(setCached(cacheKey, {
-      studentAccountRequests,
-      withdrawalRequests: withdrawals,
-      total: studentAccountRequests + withdrawals,
+      studentAccountRequests: studentApprovals.pending, withdrawalRequests: eventWithdrawals.pending,
+      total: studentApprovals.pending + eventWithdrawals.pending, studentApprovals, eventWithdrawals,
     }, 5000));
-  } catch (e: any) {
-    res.status(500).json({ error: e.message });
-  }
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 router.get('/', authenticateToken, async (req: any, res) => {

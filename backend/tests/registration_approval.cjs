@@ -68,6 +68,26 @@ test('immediate event registration without admin approval end-to-end', async () 
     newPassword: 'TutorTest@12345',
   }, tutor);
   assert.equal(tutorPasswordChange.status, 200, JSON.stringify(tutorPasswordChange.data));
+  const tutorSession = await login('tutor_test_che', 'TutorTest@12345');
+  const studentRequest = await request('/auth/register', 'POST', {
+    name: 'Tutor Review Student', prn: 'TUTORREVIEW1', class_course: 'CHE', semester: 1,
+    gender: 'other', date_of_birth: '2005-01-01', phone: '+15551234570', email: 'tutor.review@example.test',
+  });
+  assert.equal(studentRequest.status, 201);
+  const reviewId = (await pool.query('SELECT id FROM users WHERE username=$1', [studentRequest.data.username])).rows[0].id;
+  const tutorReviewPath = `/tutors/my/student-approval-requests/${reviewId}`;
+  assert.equal((await request(tutorReviewPath, 'PUT', { status: 'rejected' }, tutorSession)).status, 400);
+  assert.equal((await request(tutorReviewPath, 'PUT', { status: 'rejected', reason: 'Incorrect details' }, tutorSession)).status, 200);
+  assert.equal((await request(tutorReviewPath, 'PUT', { status: 'approved' }, tutorSession)).status, 409);
+  const otherDept = await pool.query("SELECT code FROM departments WHERE code <> 'CHE' AND is_active=true LIMIT 1");
+  const otherRequest = await request('/auth/register', 'POST', {
+    name: 'Other Review Student', prn: 'TUTORREVIEW2', class_course: otherDept.rows[0].code, semester: 1,
+    gender: 'other', date_of_birth: '2005-01-01', phone: '+15551234571', email: 'other.review@example.test',
+  });
+  assert.equal(otherRequest.status, 201);
+  const otherId = (await pool.query('SELECT id FROM users WHERE username=$1', [otherRequest.data.username])).rows[0].id;
+  assert.equal((await request(`/tutors/my/student-approval-requests/${otherId}`, 'PUT', { status: 'approved' }, tutorSession)).status, 404);
+
 
   // Find 3 distinct student users + their student IDs and PRNs
   const bcrypt = require('bcryptjs');
@@ -336,7 +356,26 @@ test('immediate event registration without admin approval end-to-end', async () 
   }, admin);
   const wEv2Id = wEv2.data.id;
   assert.equal((await request(`/registrations/event/${wEv2Id}`, 'POST', {}, stu3Token)).status, 201);
-  assert.equal((await request(`/registrations/event/${wEv2Id}`, 'DELETE', {}, stu3Token)).status, 200);
+  assert.equal((await request(`/registrations/event/${wEv2Id}`, 'DELETE', { reason: 'Schedule conflict' }, stu3Token)).status, 200);
+  const rejectedHistory = await request('/registrations/withdrawals?status=rejected&search=Withdrawal', 'GET', undefined, admin);
+  assert.equal(rejectedHistory.status, 200);
+  assert.ok(rejectedHistory.data.data.some(r => r.event_id === wEvId && r.rejection_reason === 'Event capacity needed'));
+  const myHistory = await request('/registrations/me', 'GET', undefined, stu2Token);
+  assert.ok(myHistory.data.some(r => r.event_id === wEvId && r.withdrawal_history.some(h => h.status === 'rejected')));
+  assert.equal((await request(`/registrations/event/${wEvId}`, 'DELETE', {}, stu2Token)).status, 400);
+  const oldRequest = rejectedHistory.data.data.find(r => r.event_id === wEvId);
+  assert.equal((await request(`/registrations/event/${wEvId}`, 'DELETE', { reason: 'New schedule conflict' }, stu2Token)).status, 200);
+  assert.equal((await request(`/registrations/withdrawals/${wEvId}/${studentRows[1].student_id}`, 'PUT',
+    { decision: 'approve', requestId: oldRequest.id }, admin)).status, 409);
+  const pendingAgain = await request('/registrations/withdrawals', 'GET', undefined, admin);
+  const currentRequest = pendingAgain.data.data.find(r => r.event_id === wEvId && r.student_id === studentRows[1].student_id);
+  const decisions = await Promise.all([1, 2].map(() => request(
+    `/registrations/withdrawals/${wEvId}/${studentRows[1].student_id}`, 'PUT',
+    { decision: 'reject', reason: 'Please remain registered', requestId: currentRequest.id }, admin)));
+  assert.deepEqual(decisions.map(r => r.status).sort(), [200, 409]);
+  const summary = await request('/dashboard/pending-counts', 'GET', undefined, admin);
+  const dbSummary = await pool.query("SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE status='pending')::int pending, COUNT(*) FILTER (WHERE status='approved')::int approved, COUNT(*) FILTER (WHERE status='rejected')::int rejected FROM withdrawal_requests");
+  assert.deepEqual(summary.data.eventWithdrawals, dbSummary.rows[0]);
   const bulkResult = await request('/registrations/withdrawals/bulk', 'POST', { items: [
     { eventId: wEv2Id, studentId: studentRows[2].student_id, decision: 'approve' },
     { eventId: wEv2Id, studentId: 999999, decision: 'approve' },

@@ -1,10 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 
+export interface RequestCounts {
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+}
+
 export interface PendingCounts {
   studentAccountRequests: number;
   withdrawalRequests: number;
   total: number;
+  studentApprovals: RequestCounts;
+  eventWithdrawals: RequestCounts;
 }
 
 export function usePendingCounts() {

@@ -6,6 +6,8 @@ import api from '../../lib/api';
 import { Event, Registration, Result, Category } from '../../types';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { Modal } from '../../components/ui/Modal';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { formatChestNumber, formatDateTime } from '../../lib/utils';
 import { downloadEventRostersPDF } from '../../lib/eventExport';
 import toast from 'react-hot-toast';
@@ -113,16 +115,21 @@ export function EventDetail() {
     queryClient.invalidateQueries({ queryKey: ['registrations-global'] });
   };
 
-  const approveWithdrawMut = useMutation({
-    mutationFn: (studentId: number) => api.put(`/registrations/event/${id}/student/${studentId}`, { status: 'withdrawn' }),
-    onSuccess: () => { toast.success('Withdrawal approved'); invalidateRegistrationQueries(); },
-    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to approve withdrawal'),
-  });
-
-  const rejectWithdrawMut = useMutation({
-    mutationFn: (studentId: number) => api.put(`/registrations/event/${id}/student/${studentId}`, { status: 'registered' }),
-    onSuccess: () => { toast.success('Withdrawal rejected'); invalidateRegistrationQueries(); },
-    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to reject withdrawal'),
+  const [withdrawAction, setWithdrawAction] = useState<{ reg: Registration; decision: 'approve' | 'reject' } | null>(null);
+  const [reason, setReason] = useState('');
+  const [confirmWithdrawal, setConfirmWithdrawal] = useState(false);
+  const withdrawalMut = useMutation({
+    mutationFn: () => api.put(`/registrations/withdrawals/${id}/${withdrawAction!.reg.student_id}`, {
+      decision: withdrawAction!.decision, reason: withdrawAction!.decision === 'reject' ? reason.trim() : undefined,
+      requestId: withdrawAction!.reg.withdrawal_request_id ?? undefined,
+    }),
+    onSuccess: () => {
+      toast.success('Withdrawal decision saved'); setWithdrawAction(null); setConfirmWithdrawal(false);
+      invalidateRegistrationQueries();
+      queryClient.invalidateQueries({ queryKey: ['withdrawal-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['pending-counts'] });
+    },
+    onError: (err: any) => { toast.error(err.response?.data?.error || 'Failed to process withdrawal'); setConfirmWithdrawal(false); setWithdrawAction(null); invalidateRegistrationQueries(); },
   });
 
   const removeParticipantMut = useMutation({
@@ -178,8 +185,8 @@ export function EventDetail() {
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium min-w-0 break-words">{p.student_name} <span className="text-gray-500 text-sm">(Chest {formatChestNumber(p.chest_number) || '-'})</span></span>
                 <div className="flex gap-2 shrink-0">
-                  <button onClick={() => approveWithdrawMut.mutate(p.student_id)} className="btn-sm btn-primary">Approve</button>
-                  <button onClick={() => rejectWithdrawMut.mutate(p.student_id)} className="btn-sm btn-secondary">Reject</button>
+                  <button onClick={() => { setReason(''); setWithdrawAction({ reg: p, decision: 'approve' }); setConfirmWithdrawal(true); }} className="btn-sm btn-primary">Approve</button>
+                  <button onClick={() => { setReason(''); setWithdrawAction({ reg: p, decision: 'reject' }); }} className="btn-sm btn-secondary">Reject</button>
                 </div>
               </div>
             ))}
@@ -245,6 +252,16 @@ export function EventDetail() {
         </div>
       </div>
 
+      <Modal isOpen={!!withdrawAction && withdrawAction.decision === 'reject' && !confirmWithdrawal}
+        onClose={() => setWithdrawAction(null)} title="Rejection remarks" size="sm">
+        <label className="form-label" htmlFor="event-rejection-reason">Reason (at least 5 characters)</label>
+        <textarea id="event-rejection-reason" className="form-input" rows={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)}/>
+        <button type="button" className="btn-danger mt-3" disabled={reason.trim().length < 5} onClick={() => setConfirmWithdrawal(true)}>Continue</button>
+      </Modal>
+      <ConfirmDialog isOpen={confirmWithdrawal} onClose={() => { setConfirmWithdrawal(false); setWithdrawAction(null); }}
+        onConfirm={() => withdrawalMut.mutate()} isLoading={withdrawalMut.isPending}
+        title="Confirm withdrawal decision" message={`${withdrawAction?.decision === 'approve' ? 'Approve' : 'Reject'} ${withdrawAction?.reg.student_name}'s request?`}
+        variant={withdrawAction?.decision === 'approve' ? 'warning' : 'danger'} />
       {showEdit && <EditEventModal event={event} onClose={() => setShowEdit(false)} />}
     </div>
   );

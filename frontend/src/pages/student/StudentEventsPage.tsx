@@ -7,6 +7,7 @@ import { formatDateTime } from '../../lib/utils';
 import { Event } from '../../types';
 import { GroupRegistrationModal } from '../../components/GroupRegistrationModal';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Modal } from '../../components/ui/Modal';
 import { useProgressiveList } from '../../hooks/useProgressiveList';
 import { useAuthStore } from '../../store/authStore';
 import toast from 'react-hot-toast';
@@ -15,6 +16,7 @@ import { Users, CalendarX, AlertTriangle, CheckCircle } from 'lucide-react';
 export function StudentEventsPage() {
   const [filter, setFilter] = useState('All');
   const [groupModalEvent, setGroupModalEvent] = useState<Event | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<{ kind: 'register' | 'withdraw'; event: Event } | null>(null);
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
@@ -40,9 +42,11 @@ export function StudentEventsPage() {
   });
 
   const withdrawMut = useMutation({
-    mutationFn: (id: number) => api.delete(`/registrations/event/${id}`),
+    mutationFn: (id: number) => api.delete(`/registrations/event/${id}`, { data: { reason: withdrawReason.trim() } }),
     onSuccess: () => {
       toast.success('Withdrawal request submitted');
+      setWithdrawReason('');
+      queryClient.invalidateQueries({ queryKey: ['pending-counts'] });
       setConfirmAction(null);
       queryClient.invalidateQueries({ queryKey: ['student-events'] });
       queryClient.invalidateQueries({ queryKey: ['my-registrations'] });
@@ -170,7 +174,7 @@ export function StudentEventsPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setConfirmAction({ kind: 'withdraw', event: e })}
+                      onClick={() => { setWithdrawReason(''); setConfirmAction({ kind: 'withdraw', event: e }); }}
                       disabled={withdrawMut.isPending}
                       className="btn-danger w-full disabled:opacity-50"
                     >
@@ -226,25 +230,23 @@ export function StudentEventsPage() {
         />
       )}
 
-      {confirmAction && (
-        <ConfirmDialog
-          isOpen={!!confirmAction}
-          onClose={() => { if (!registerMut.isPending && !withdrawMut.isPending) setConfirmAction(null); }}
-          onConfirm={() => {
-            if (confirmAction.kind === 'register') registerMut.mutate(confirmAction.event.id);
-            else withdrawMut.mutate(confirmAction.event.id);
-          }}
-          title={confirmAction.kind === 'register' ? 'Confirm Event Registration' : 'Request Withdrawal'}
-          message={
-            confirmAction.kind === 'register'
-              ? `Register for "${confirmAction.event.name}"?`
-              : `Request withdrawal from "${confirmAction.event.name}"? An administrator must approve this request.`
-          }
-          confirmLabel={confirmAction.kind === 'register' ? 'Register Now' : 'Request Withdrawal'}
-          variant={confirmAction.kind === 'register' ? 'warning' : 'danger'}
-          isLoading={registerMut.isPending || withdrawMut.isPending}
-        />
-      )}
+      {confirmAction?.kind === 'register' && <ConfirmDialog isOpen onClose={() => setConfirmAction(null)}
+        onConfirm={() => registerMut.mutate(confirmAction.event.id)} title="Confirm Event Registration"
+        message={`Register for "${confirmAction.event.name}"?`} confirmLabel="Register Now" variant="warning" isLoading={registerMut.isPending} />}
+      <Modal isOpen={confirmAction?.kind === 'withdraw'} onClose={() => { if (!withdrawMut.isPending) setConfirmAction(null); }}
+        title="Request withdrawal" size="sm">
+        <div className="space-y-3">
+          <p className="text-sm text-gray-600">An administrator will review your withdrawal from {confirmAction?.event.name}.</p>
+          <label className="form-label" htmlFor="event-withdraw-reason">Reason (at least 5 characters)</label>
+          <textarea id="event-withdraw-reason" className="form-input" rows={4} maxLength={300} value={withdrawReason}
+            onChange={e => setWithdrawReason(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setConfirmAction(null)} disabled={withdrawMut.isPending}>Cancel</button>
+            <button type="button" className="btn-danger" disabled={withdrawMut.isPending || withdrawReason.trim().length < 5}
+              onClick={() => confirmAction && withdrawMut.mutate(confirmAction.event.id)}>Submit request</button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -4,10 +4,12 @@ export function StatusBadge({ status }: { status: string }) {
     completed: 'badge-green', cancelled: 'badge-red',
     registered: 'badge-blue', confirmed: 'badge-green',
     withdrawn: 'badge-red', active: 'badge-green', inactive: 'badge-red',
+    pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red',
     withdrawal_pending: 'badge-amber', pending_group: 'badge-purple'
   };
   
   const labels: Record<string, string> = {
+    pending: 'Pending', approved: 'Approved', rejected: 'Rejected',
     withdrawal_pending: 'Withdrawal Requested',
     pending_group: '⏳ Awaiting Group'
   };

@@ -265,7 +265,7 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
 
   // 7. Cancellation releases a slot (individual withdrawal + group decline + leader cancel)
   // Pending withdrawal does NOT release slot yet
-  assert.equal((await request(`/registrations/event/${artsIndIds[0]}`, { method: 'DELETE', token: stuA.token })).status, 200);
+  assert.equal((await request(`/registrations/event/${artsIndIds[0]}`, { method: 'DELETE', token: stuA.token, body: { reason: 'Schedule conflict' } })).status, 200);
   const stillBlockedWhilePending = await request(`/registrations/event/${artsIndIds[4]}`, { method: 'POST', token: stuA.token });
   assert.equal(stillBlockedWhilePending.status, 400);
 

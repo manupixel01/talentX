@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { prisma, pool, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
+import { decideStudentAccount } from '../lib/studentApproval';
 import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { JWT_SECRET } from '../config';
@@ -103,7 +104,9 @@ router.post('/login', async (req: any, res: Response) => {
     }
     if (user.role === 'student' && user.approval_status === 'rejected') {
       return res.status(403).json({
-        error: 'Your student registration was not approved. Please contact the administrator.',
+        error: user.student_rejection_reason
+          ? `Your student registration was not approved. Reason: ${user.student_rejection_reason}`
+          : 'Your student registration was not approved. Please contact the administrator.',
       });
     }
     if (!user.is_active) {
@@ -268,6 +271,7 @@ router.post('/register', async (req: any, res: Response) => {
           must_change_password: true,
           is_active: false,
           approval_status: 'pending',
+          student_approval_requested_at: new Date(),
         },
       });
 
@@ -309,6 +313,7 @@ router.post('/register', async (req: any, res: Response) => {
       return finalUsername;
     });
 
+    invalidateCachePrefix('dashboard:pending-counts');
     res.status(201).json({
       success: true,
       message: 'Registration successful. Please wait for admin approval and log in using your initial password.',
@@ -349,44 +354,64 @@ router.get('/student-approval-requests', authenticateToken, requireAdmin, async 
   }
 });
 
+// The original queue remains an array for existing clients.
+router.get('/student-approval-requests/history', authenticateToken, requireAdmin, async (req, res) => {
+  const status = String(req.query.status || 'pending');
+  if (!['pending', 'approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'Invalid status' });
+  const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '20'), 10) || 20));
+  const search = `%${String(req.query.search || '').trim().slice(0, 100)}%`;
+  const department = String(req.query.department || '').trim().toUpperCase();
+  const sort = req.query.sort === 'oldest' ? 'ASC' : 'DESC';
+  const from = `FROM users u JOIN students s ON s.user_id = u.id
+    WHERE u.role = 'student' AND u.approval_status = $1
+      AND (u.student_approval_requested_at IS NOT NULL OR u.approval_status IN ('pending', 'rejected'))
+      AND (s.name ILIKE $2 OR s.prn ILIKE $2)
+      AND ($3 = '' OR s.department_code = $3)`;
+  try {
+    const [count, rows] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::int AS count ${from}`, [status, search, department]),
+      pool.query(`SELECT u.id AS user_id, u.username, u.created_at, u.approval_status,
+        u.student_approval_decided_by AS decided_by, u.student_approval_decided_at AS decided_at,
+        u.student_rejection_reason AS rejection_reason, s.id AS student_id, s.student_id AS student_code,
+        s.prn, s.name, s.department_code, s.department_name, s.semester, s.phone, s.email,
+        s.gender, s.class_course, s.division, s.admission_number, s.chest_number
+        ${from} ORDER BY u.created_at ${sort}, u.id ${sort} LIMIT $4 OFFSET $5`,
+        [status, search, department, limit, (page - 1) * limit]),
+    ]);
+    res.json({ data: rows.rows, total: count.rows[0].count, page, limit });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.post('/student-approval-requests/bulk', authenticateToken, requireAdmin, async (req: any, res) => {
+  const ids = req.body?.userIds;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => !Number.isInteger(id) || id <= 0))
+    return res.status(400).json({ error: 'Supply between 1 and 100 valid user IDs' });
+  const results = [];
+  for (const userId of new Set<number>(ids)) {
+    try {
+      const result = await decideStudentAccount(userId, 'approved', null, Number(req.user.id));
+      results.push({ userId, success: result.code === 200, ...('error' in result ? { error: result.error } : {}) });
+    } catch { results.push({ userId, success: false, error: 'Could not process request' }); }
+  }
+  invalidateCachePrefix('dashboard:pending-counts');
+  res.json({ results, successCount: results.filter(r => r.success).length, failureCount: results.filter(r => !r.success).length });
+});
+
 router.put('/student-approval-requests/:userId', authenticateToken, requireAdmin, async (req: any, res: Response) => {
   const { status } = req.body || {};
-  if (!['approved', 'rejected'].includes(status)) {
-    return res.status(400).json({ error: 'Status must be approved or rejected' });
-  }
-  const targetUserId = Number(req.params.userId);
-  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
-    return res.status(404).json({ error: 'Pending student request not found' });
-  }
+  if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'Status must be approved or rejected' });
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (reason.length > 300 || (status === 'rejected' && reason.length < 5))
+    return res.status(400).json({ error: 'A rejection reason of 5 to 300 characters is required' });
+  const userId = Number(req.params.userId);
+  if (!Number.isInteger(userId) || userId <= 0) return res.status(404).json({ error: 'Student request not found' });
   try {
-    const target = await prisma.user.findFirst({
-      where: { id: targetUserId, role: 'student', approval_status: 'pending' },
-      select: { id: true },
-    });
-    if (!target) return res.status(404).json({ error: 'Pending student request not found' });
-
-    await prisma.user.update({
-      where: { id: target.id },
-      data: {
-        approval_status: status,
-        is_active: status === 'approved',
-      },
-    });
-    await logAction(
-      req.user.id,
-      status === 'approved' ? 'approve_student_account' : 'reject_student_account',
-      'user',
-      String(target.id),
-      `Student account ${status}`
-    );
+    const result = await decideStudentAccount(userId, status, status === 'rejected' ? reason : null, Number(req.user.id));
+    if (result.code !== 200) return res.status(result.code).json({ error: result.error });
     invalidateCachePrefix('dashboard:pending-counts');
-    res.json({
-      success: true,
-      message: status === 'approved' ? 'Student account approved' : 'Student registration rejected',
-    });
-  } catch (e: any) {
-    res.status(500).json({ error: e.message });
-  }
+    res.json({ success: true, message: status === 'approved' ? 'Student account approved' : 'Student registration rejected' });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 });
 
 router.post('/logout', authenticateToken, async (req: any, res: Response) => {

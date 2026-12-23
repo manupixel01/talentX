@@ -125,6 +125,37 @@ test('security and complete competition workflow', async () => {
     newPassword: 'ApprovedStu@1234',
   }, approvedToken)).status, 200);
 
+  const rejectedReg = await request('/auth/register', 'POST', {
+    name: 'Rejected Student', prn: 'TEST124', semester: 2, class_course: 'CHE', gender: 'other',
+    date_of_birth: '2005-01-01', phone: '+15551234568', email: 'rejected.student@example.test',
+  });
+  assert.equal(rejectedReg.status, 201);
+  const rejectedUser = (await pool.query('SELECT id FROM users WHERE username=$1', [rejectedReg.data.username])).rows[0].id;
+  const approvalPath = `/auth/student-approval-requests/${rejectedUser}`;
+  assert.equal((await request(approvalPath, 'PUT', { status: 'rejected' }, admin)).status, 400);
+  assert.equal((await request(approvalPath, 'PUT', { status: 'approved' }, stuFirst.data.token)).status, 403);
+  assert.equal((await request(approvalPath, 'PUT', { status: 'rejected', reason: 'PRN needs correction' }, admin)).status, 200);
+  assert.equal((await request(approvalPath, 'PUT', { status: 'approved' }, admin)).status, 409);
+  const history = await request('/auth/student-approval-requests/history?status=rejected&search=TEST124', 'GET', undefined, admin);
+  assert.equal(history.data.data[0].rejection_reason, 'PRN needs correction');
+  const rejectedLogin = await request('/auth/login', 'POST', { username: rejectedReg.data.username, password: '123' });
+  assert.equal(rejectedLogin.status, 403);
+  assert.match(rejectedLogin.data.error, /PRN needs correction/);
+  const notice = await pool.query("SELECT message FROM notifications WHERE user_id=$1 AND type='student_rejected'", [rejectedUser]);
+  assert.match(notice.rows[0].message, /PRN needs correction/);
+  const audit = await pool.query("SELECT correction_reason FROM audit_logs WHERE entity_id=$1 AND action='REJECT_STUDENT_ACCOUNT'", [String(rejectedUser)]);
+  assert.equal(audit.rows[0].correction_reason, 'PRN needs correction');
+  const bulkReg = await request('/auth/register', 'POST', {
+    name: 'Bulk Student', prn: 'TEST125', semester: 1, class_course: 'CHE', gender: 'other',
+    date_of_birth: '2005-01-01', phone: '+15551234569', email: 'bulk.student@example.test',
+  });
+  assert.equal(bulkReg.status, 201);
+  const bulkUser = (await pool.query('SELECT id FROM users WHERE username=$1', [bulkReg.data.username])).rows[0].id;
+  const bulk = await request('/auth/student-approval-requests/bulk', 'POST', { userIds: [bulkUser, pending.id, rejectedUser] }, admin);
+  assert.deepEqual([bulk.data.successCount, bulk.data.failureCount], [1, 2]);
+  const counts = await request('/dashboard/pending-counts', 'GET', undefined, admin);
+  assert.ok(counts.data.studentApprovals.approved >= 1 && counts.data.studentApprovals.rejected >= 1);
+
   const oldSession = await login('admin2', 'Admin@123');
   const before = await login('admin2', 'Admin@123');
   assert.equal((await request('/auth/change-password', 'POST', { currentPassword: 'Admin@123', newPassword: 'short' }, before)).status, 400);

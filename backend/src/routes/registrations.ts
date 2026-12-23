@@ -3,7 +3,6 @@ import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
-import { createNotification, notifyUsers } from '../lib/notifications';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
 import { getEventGender } from '../lib/sportsRules';
@@ -12,7 +11,7 @@ const router = express.Router();
 
 type WithdrawalDecision = 'approve' | 'reject';
 
-async function decideWithdrawal(eventId: number, studentId: number, decision: WithdrawalDecision, reason: string | null, actorId: number) {
+async function decideWithdrawal(eventId: number, studentId: number, decision: WithdrawalDecision, reason: string | null, actorId: number, requestId?: number) {
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<Array<{
       id: number;
@@ -22,8 +21,10 @@ async function decideWithdrawal(eventId: number, studentId: number, decision: Wi
       student_name: string;
       user_id: number;
       event_name: string;
+      withdrawal_reason: string | null;
+      withdrawal_requested_at: Date | null;
     }>>(Prisma.sql`
-      SELECT er.id, er.student_id, er.event_id, er.status,
+      SELECT er.id, er.student_id, er.event_id, er.status, er.withdrawal_reason, er.withdrawal_requested_at,
              s.name AS student_name, s.user_id, e.name AS event_name
       FROM event_registrations er
       JOIN students s ON s.id = er.student_id
@@ -38,6 +39,15 @@ async function decideWithdrawal(eventId: number, studentId: number, decision: Wi
     }
 
     const nextStatus = decision === 'approve' ? 'withdrawn' : 'registered';
+    const pending = await tx.withdrawalRequest.findFirst({ where: { registration_id: registration.id, status: 'pending' } });
+    if (requestId !== undefined && (!pending || pending.id !== requestId)) {
+      return { status: 409 as const, error: 'Request already handled' };
+    }
+    // Older clients or imports may have created a pending registration without a history row.
+    const history = pending || await tx.withdrawalRequest.create({ data: {
+      registration_id: registration.id, status: 'pending', reason: registration.withdrawal_reason,
+      requested_at: registration.withdrawal_requested_at || new Date(),
+    } });
     const decidedAt = new Date();
     await tx.eventRegistration.update({
       where: { student_id_event_id: { student_id: studentId, event_id: eventId } },
@@ -48,6 +58,17 @@ async function decideWithdrawal(eventId: number, studentId: number, decision: Wi
         rejection_reason: decision === 'reject' ? reason : null,
       },
     });
+    await tx.withdrawalRequest.update({ where: { id: history.id }, data: {
+      status: decision === 'approve' ? 'approved' : 'rejected', decided_by: actorId,
+      decided_at: decidedAt, rejection_reason: decision === 'reject' ? reason : null,
+    } });
+    await tx.notification.create({ data: {
+      user_id: registration.user_id, type: decision === 'approve' ? 'withdrawal_approved' : 'withdrawal_rejected',
+      title: decision === 'approve' ? 'Withdrawal Approved' : 'Withdrawal Rejected',
+      message: decision === 'approve' ? `Your withdrawal request for ${registration.event_name} was approved.`
+        : `Your withdrawal request for ${registration.event_name} was rejected. Reason: ${reason}`,
+      link: '/student/registrations', entity_type: 'event_registration', entity_id: `${eventId}-${studentId}`,
+    } });
     await logAction(actorId, `withdrawal_${decision}`, 'event_registration', `${eventId}-${studentId}`,
       `Student ${studentId} withdrawal ${decision} for event ${eventId}${reason ? `; reason: ${reason}` : ''}`, tx, {
         eventId,
@@ -55,21 +76,6 @@ async function decideWithdrawal(eventId: number, studentId: number, decision: Wi
         changeData: { student_id: studentId, event_id: eventId, old_status: 'withdrawal_pending', new_status: nextStatus },
       });
     return { status: 200 as const, registration, nextStatus };
-  });
-}
-
-async function notifyWithdrawalDecision(outcome: any, eventId: number, studentId: number, decision: WithdrawalDecision, reason: string | null) {
-  if (outcome.status !== 200) return;
-  await createNotification({
-    userId: outcome.registration.user_id,
-    type: decision === 'approve' ? 'withdrawal_approved' : 'withdrawal_rejected',
-    title: decision === 'approve' ? 'Withdrawal Approved' : 'Withdrawal Rejected',
-    message: decision === 'approve'
-      ? `Your withdrawal request for ${outcome.registration.event_name} was approved.`
-      : `Your withdrawal request for ${outcome.registration.event_name} was rejected. Reason: ${reason}`,
-    link: '/student/registrations',
-    entityType: 'event_registration',
-    entityId: `${eventId}-${studentId}`,
   });
 }
 
@@ -83,22 +89,12 @@ function validateWithdrawalDecision(decision: any, rawReason: any): { decision?:
   return { decision, reason: reason || null };
 }
 
-async function sendAdminWithdrawalRequest(studentName: string, eventName: string, eventId: number, studentId: number) {
-  const admins = await pool.query(`SELECT id FROM users WHERE role IN ('admin','superadmin','owner') AND is_active = true`);
-  await notifyUsers(admins.rows.map((row) => Number(row.id)), {
-    type: 'withdrawal_requested',
-    title: 'Withdrawal Request',
-    message: `${studentName} requested withdrawal from ${eventName}`,
-    link: '/admin/withdrawals',
-    entityType: 'event_registration',
-    entityId: `${eventId}-${studentId}`,
-  });
-}
-
 router.get('/withdrawals', authenticateToken, requireAdmin, async (req, res) => {
   const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
   const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '20'), 10) || 20));
-  const conditions = [`er.status = 'withdrawal_pending'`];
+  const status = String(req.query.status || 'pending');
+  if (!['pending', 'approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'Invalid status' });
+  const conditions = [`wr.status = '${status}'`];
   const params: any[] = [];
   const addFilter = (condition: (placeholder: string) => string, value: unknown) => {
     params.push(value);
@@ -125,7 +121,8 @@ router.get('/withdrawals', authenticateToken, requireAdmin, async (req, res) => 
     addFilter((p) => `(s.name ILIKE ${p} OR s.prn ILIKE ${p} OR e.name ILIKE ${p})`, search);
   }
 
-  const from = `FROM event_registrations er
+  const from = `FROM withdrawal_requests wr
+    JOIN event_registrations er ON er.id = wr.registration_id
     JOIN students s ON s.id = er.student_id
     JOIN events e ON e.id = er.event_id
     JOIN categories c ON c.id = e.category_id
@@ -134,10 +131,10 @@ router.get('/withdrawals', authenticateToken, requireAdmin, async (req, res) => 
     const offset = (page - 1) * limit;
     const [count, rows] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS count ${from}`, params),
-      pool.query(`SELECT er.id, er.event_id, er.student_id, s.name AS student_name, s.prn, s.chest_number,
+      pool.query(`SELECT wr.id, wr.status, wr.decided_at, wr.rejection_reason, er.event_id, er.student_id, s.name AS student_name, s.prn, s.chest_number,
           s.department_code AS department, s.semester, e.name AS event_name, c.name AS category_name,
-          e.date AS event_date, er.withdrawal_requested_at AS requested_at, er.withdrawal_reason AS reason
-        ${from} ORDER BY er.withdrawal_requested_at ASC NULLS LAST, er.id ASC
+          e.date AS event_date, wr.requested_at, wr.reason
+        ${from} ORDER BY wr.requested_at DESC, wr.id DESC
         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset]),
     ]);
@@ -156,9 +153,8 @@ router.put('/withdrawals/:eventId/:studentId', authenticateToken, requireAdmin, 
   const validation = validateWithdrawalDecision(req.body?.decision, req.body?.reason);
   if (validation.error || !validation.decision) return res.status(400).json({ error: validation.error });
   try {
-    const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id));
+    const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id), req.body?.requestId === undefined ? undefined : Number(req.body.requestId));
     if (outcome.status !== 200) return res.status(outcome.status).json({ error: outcome.error });
-    await notifyWithdrawalDecision(outcome, eventId, studentId, validation.decision, validation.reason || null);
     invalidateCachePrefix('points:', 'dashboard:pending-counts');
     res.json({ success: true, status: outcome.nextStatus });
   } catch (e: any) {
@@ -182,12 +178,11 @@ router.post('/withdrawals/bulk', authenticateToken, requireAdmin, async (req: an
       continue;
     }
     try {
-      const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id));
+      const outcome = await decideWithdrawal(eventId, studentId, validation.decision, validation.reason || null, Number(req.user.id), item?.requestId === undefined ? undefined : Number(item.requestId));
       if (outcome.status !== 200) {
         results.push({ eventId, studentId, success: false, error: outcome.error, status: outcome.status });
         continue;
       }
-      await notifyWithdrawalDecision(outcome, eventId, studentId, validation.decision, validation.reason || null);
       hadSuccess = true;
       results.push({ eventId, studentId, success: true, status: outcome.nextStatus });
     } catch (e: any) {
@@ -266,6 +261,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
       pool.query(`SELECT COUNT(*)::int AS c ${baseQuery}`, params),
       pool.query(
         `SELECT er.*,
+                (SELECT wr.id FROM withdrawal_requests wr WHERE wr.registration_id = er.id AND wr.status = 'pending') AS withdrawal_request_id,
                 s.name AS student_name,
                 s.prn,
                 s.chest_number,
@@ -318,6 +314,7 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
 
       const { rows } = await pool.query(
         `SELECT er.*, s.name AS student_name, s.chest_number,
+                (SELECT wr.id FROM withdrawal_requests wr WHERE wr.registration_id = er.id AND wr.status = 'pending') AS withdrawal_request_id,
                 gr.team_name, gr.status AS group_status
          FROM event_registrations er
          JOIN students s ON er.student_id = s.id
@@ -516,10 +513,10 @@ router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: 
   const eventId = Number(req.params.eventId);
   if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: 'Invalid event ID' });
   const rawReason = req.body?.reason;
-  if (rawReason !== undefined && (typeof rawReason !== 'string' || rawReason.trim().length > 300)) {
-    return res.status(400).json({ error: 'Reason must be 300 characters or fewer' });
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (reason.length < 5 || reason.length > 300) {
+    return res.status(400).json({ error: 'A withdrawal reason of 5 to 300 characters is required' });
   }
-  const reason = typeof rawReason === 'string' ? rawReason.trim() || null : null;
   try {
     const student = await prisma.student.findUnique({ where: { user_id: Number(req.user.id) }, select: { id: true, name: true } });
     if (!student) return res.status(404).json({ error: 'Not registered' });
@@ -539,7 +536,7 @@ router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: 
         FOR UPDATE
       `);
       if (!rows[0]) return { errorStatus: 404 as const, error: 'Not registered' };
-      if (rows[0].status !== 'registered') return { errorStatus: 400 as const, error: 'Cannot withdraw' };
+      if (rows[0].status !== 'registered') return { errorStatus: 409 as const, error: 'Cannot withdraw while registration is in another state' };
       await tx.eventRegistration.update({
         where: { student_id_event_id: { student_id: student.id, event_id: eventId } },
         data: {
@@ -551,6 +548,13 @@ router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: 
           rejection_reason: null,
         },
       });
+      await tx.withdrawalRequest.create({ data: { registration_id: rows[0].id, status: 'pending', reason } });
+      const admins = await tx.user.findMany({ where: { role: { in: ['admin', 'superadmin', 'owner'] }, is_active: true }, select: { id: true, role: true } });
+      if (admins.length) await tx.notification.createMany({ data: admins.map(admin => ({
+        user_id: admin.id, type: 'withdrawal_requested', title: 'Withdrawal Request',
+        message: `${student.name} requested withdrawal from ${ev?.name || 'an event'}`,
+        link: `/${admin.role}/withdrawals`, entity_type: 'event_registration', entity_id: `${eventId}-${student.id}`,
+      })) });
       await logAction(req.user.id, 'withdrawal_requested', 'event_registration', `${eventId}-${student.id}`,
         `Student ${student.id} requested withdrawal from event ${eventId}${reason ? `; reason: ${reason}` : ''}`, tx, {
           actorRole: req.user.role,
@@ -561,7 +565,6 @@ router.delete('/event/:eventId', authenticateToken, requireStudent, async (req: 
       return { ok: true as const };
     });
     if ('errorStatus' in outcome && outcome.errorStatus) return res.status(outcome.errorStatus).json({ error: outcome.error });
-    await sendAdminWithdrawalRequest(student.name, ev?.name || 'an event', eventId, student.id);
     invalidateCachePrefix('dashboard:pending-counts');
     res.json({ success: true });
   } catch (e: any) {
@@ -575,7 +578,11 @@ router.get('/me', authenticateToken, requireStudent, async (req: any, res) => {
     if (!student) return res.status(404).json({ error: 'Student not found' });
 
     const { rows } = await pool.query(
-      `SELECT er.*, e.name AS event_name, e.date, c.name AS category_name, gr.team_name
+      `SELECT er.*, e.name AS event_name, e.date, c.name AS category_name, gr.team_name,
+              COALESCE((SELECT json_agg(json_build_object('id', wr.id, 'status', wr.status, 'reason', wr.reason,
+                'requested_at', wr.requested_at, 'decided_at', wr.decided_at, 'rejection_reason', wr.rejection_reason)
+                ORDER BY wr.requested_at DESC, wr.id DESC)
+                FROM withdrawal_requests wr WHERE wr.registration_id = er.id), '[]'::json) AS withdrawal_history
        FROM event_registrations er
        JOIN events e ON er.event_id = e.id
        JOIN categories c ON e.category_id = c.id
@@ -661,6 +668,7 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
 
         await lockStudents(tx, [studentId]);
 
+        await tx.$queryRaw`SELECT id FROM event_registrations WHERE event_id = ${eventId} AND student_id = ${studentId} FOR UPDATE`;
         const reg = await tx.eventRegistration.findUnique({
           where: { student_id_event_id: { student_id: studentId, event_id: eventId } },
           select: { status: true },

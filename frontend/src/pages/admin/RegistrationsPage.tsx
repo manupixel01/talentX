@@ -56,6 +56,7 @@ export function RegistrationsPage() {
   });
 
   const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['withdrawal-requests'] });
     queryClient.invalidateQueries({ queryKey: ['registrations-global'] });
     queryClient.invalidateQueries({ queryKey: ['events-minimal'] });
     queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -65,13 +66,13 @@ export function RegistrationsPage() {
   };
 
   const approveWithdrawMut = useMutation({
-    mutationFn: (r: Registration) => api.put(`/registrations/withdrawals/${r.event_id}/${r.student_id}`, { decision: 'approve' }),
+    mutationFn: (r: Registration) => api.put(`/registrations/withdrawals/${r.event_id}/${r.student_id}`, { decision: 'approve', requestId: r.withdrawal_request_id ?? undefined }),
     onSuccess: () => { toast.success('Withdrawal approved'); setPendingAction(null); invalidateAll(); },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to approve withdrawal'),
   });
 
   const rejectWithdrawMut = useMutation({
-    mutationFn: ({ r, reason }: { r: Registration; reason: string }) => api.put(`/registrations/withdrawals/${r.event_id}/${r.student_id}`, { decision: 'reject', reason }),
+    mutationFn: ({ r, reason }: { r: Registration; reason: string }) => api.put(`/registrations/withdrawals/${r.event_id}/${r.student_id}`, { decision: 'reject', reason, requestId: r.withdrawal_request_id ?? undefined }),
     onSuccess: () => { toast.success('Withdrawal rejected'); setPendingAction(null); invalidateAll(); },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to reject withdrawal'),
   });

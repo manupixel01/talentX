@@ -140,7 +140,7 @@ test('duplicate score submit returns 409, certificates include PRN internally bu
   // Register s1 in ev1 (stays registered) and s2 in ev1 then withdraw s2
   assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'POST', token: s1Tok })).status, 201);
   assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'POST', token: s2Tok })).status, 201);
-  assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'DELETE', token: s2Tok })).status, 200);
+  assert.equal((await request(`/registrations/event/${ev1Id}`, { method: 'DELETE', token: s2Tok, body: { reason: 'Schedule conflict' } })).status, 200);
   assert.equal(
     (await request(`/registrations/withdrawals/${ev1Id}/${s2Res.data.id}`, {
       method: 'PUT',
