@@ -18,7 +18,7 @@ function validateTestDatabaseTarget(baseUrl, explicitTestUrl, dbName) {
   return parsed;
 }
 
-async function prepareTestDatabase(suiteName) {
+async function prepareTestDatabase(suiteName, { beforeMigration } = {}) {
   const baseUrl =
     process.env.TEST_DATABASE_URL ||
     process.env.DATABASE_URL ||
@@ -59,6 +59,7 @@ async function prepareTestDatabase(suiteName) {
   const suitePool = new Pool({ connectionString: suiteUrl.toString() });
   try {
     for (const dir of migrationDirs) {
+      if (beforeMigration && dir >= beforeMigration) break;
       const migrationPath = path.join(migrationsRoot, dir, 'migration.sql');
       if (fs.existsSync(migrationPath)) {
         const migrationSql = fs.readFileSync(migrationPath, 'utf8');

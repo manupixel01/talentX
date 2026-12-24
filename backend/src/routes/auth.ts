@@ -50,6 +50,19 @@ router.get('/me', authenticateToken, async (req: any, res: Response) => {
   });
 });
 
+// Keep sign-in independent of student approval history during rolling upgrades.
+const loginSelect = {
+  id: true,
+  username: true,
+  password_hash: true,
+  role: true,
+  approval_status: true,
+  is_active: true,
+  must_change_password: true,
+  failed_login_attempts: true,
+  locked_until: true,
+} satisfies Prisma.UserSelect;
+
 router.post('/login', async (req: any, res: Response) => {
   const { username, password } = req.body || {};
   const cleanUsername = typeof username === 'string' ? username.trim() : '';
@@ -58,11 +71,12 @@ router.post('/login', async (req: any, res: Response) => {
   }
 
   try {
-    let user = await prisma.user.findUnique({ where: { username: cleanUsername } });
+    let user = await prisma.user.findUnique({ where: { username: cleanUsername }, select: loginSelect });
 
     if (!user) {
       user = await prisma.user.findFirst({
         where: { username: { equals: cleanUsername, mode: 'insensitive' } },
+        select: loginSelect,
       });
     }
 
@@ -72,7 +86,7 @@ router.post('/login', async (req: any, res: Response) => {
         select: { user_id: true },
       });
       if (student) {
-        user = await prisma.user.findUnique({ where: { id: student.user_id } });
+        user = await prisma.user.findUnique({ where: { id: student.user_id }, select: loginSelect });
       }
     }
 
@@ -93,10 +107,14 @@ router.post('/login', async (req: any, res: Response) => {
         if (current.locked_until && current.locked_until.getTime() > Date.now()) return { locked: true };
         const nextAttempts = (current.locked_until ? 0 : current.failed_login_attempts) + 1;
         const locked = nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS;
-        await tx.user.update({ where: { id: user.id }, data: {
-          failed_login_attempts: nextAttempts,
-          locked_until: locked ? new Date(Date.now() + ACCOUNT_LOCKOUT_DURATION_MS) : null,
-        } });
+        await tx.user.update({
+          where: { id: user.id },
+          select: { id: true },
+          data: {
+            failed_login_attempts: nextAttempts,
+            locked_until: locked ? new Date(Date.now() + ACCOUNT_LOCKOUT_DURATION_MS) : null,
+          },
+        });
         return { locked, nextAttempts };
       });
       if (attempt.locked) {
@@ -115,9 +133,19 @@ router.post('/login', async (req: any, res: Response) => {
       });
     }
     if (user.role === 'student' && user.approval_status === 'rejected') {
+      const decision = await prisma.user
+        .findUnique({
+          where: { id: user.id },
+          select: { student_rejection_reason: true },
+        })
+        .catch((error) => {
+          // Before migration 0009 the rejection reason is unavailable.
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2022') return null;
+          throw error;
+        });
       return res.status(403).json({
-        error: user.student_rejection_reason
-          ? `Your student registration was not approved. Reason: ${user.student_rejection_reason}`
+        error: decision?.student_rejection_reason
+          ? `Your student registration was not approved. Reason: ${decision.student_rejection_reason}`
           : 'Your student registration was not approved. Please contact the administrator.',
       });
     }
@@ -167,7 +195,11 @@ router.post('/login', async (req: any, res: Response) => {
           (user.role === 'student' && current.approval_status !== 'approved')) return 'changed';
       if (current.locked_until && current.locked_until.getTime() > Date.now()) return 'locked';
       if (current.failed_login_attempts > 0 || current.locked_until) {
-        await tx.user.update({ where: { id: user.id }, data: { failed_login_attempts: 0, locked_until: null } });
+        await tx.user.update({
+          where: { id: user.id },
+          select: { id: true },
+          data: { failed_login_attempts: 0, locked_until: null },
+        });
       }
       await tx.session.deleteMany({ where: { expires_at: { lte: nowMs } } });
       await tx.session.create({ data: { id: sessionId, user_id: user.id, expires_at: expiresAtMs } });
@@ -489,7 +521,10 @@ router.post('/change-password', authenticateToken, async (req: any, res: Respons
   }
 
   try {
-    const user = await prisma.user.findUnique({ where: { id: Number(req.user.id) } });
+    const user = await prisma.user.findUnique({
+      where: { id: Number(req.user.id) },
+      select: { password_hash: true },
+    });
     if (!user || !(await bcrypt.compare(currentPassword, user.password_hash))) {
       return res.status(401).json({ error: 'Invalid current password' });
     }
@@ -498,6 +533,7 @@ router.post('/change-password', authenticateToken, async (req: any, res: Respons
     await prisma.$transaction([
       prisma.user.update({
         where: { id: Number(req.user.id) },
+        select: { id: true },
         data: {
           password_hash: hash,
           must_change_password: false,
