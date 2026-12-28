@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import { prisma, pool, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
-import { decideStudentAccount } from '../lib/studentApproval';
+import { decideStudentAccount, hasStudentApprovalHistory } from '../lib/studentApproval';
 import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { JWT_SECRET } from '../config';
@@ -314,7 +314,9 @@ router.post('/register', async (req: any, res: Response) => {
       const baseUsername = cleanName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
       const tempUsername = `__pending_${randomUUID()}`;
 
+      const hasHistory = await hasStudentApprovalHistory(tx);
       const createdUser = await tx.user.create({
+        select: { id: true },
         data: {
           username: tempUsername,
           password_hash: hash,
@@ -322,7 +324,7 @@ router.post('/register', async (req: any, res: Response) => {
           must_change_password: true,
           is_active: false,
           approval_status: 'pending',
-          student_approval_requested_at: new Date(),
+          ...(hasHistory ? { student_approval_requested_at: new Date() } : {}),
         },
       });
 
@@ -335,6 +337,7 @@ router.post('/register', async (req: any, res: Response) => {
 
       await tx.user.update({
         where: { id: createdUser.id },
+        select: { id: true },
         data: { username: finalUsername },
       });
 
@@ -414,17 +417,30 @@ router.get('/student-approval-requests/history', authenticateToken, requireAdmin
   const search = `%${String(req.query.search || '').trim().slice(0, 100)}%`;
   const department = String(req.query.department || '').trim().toUpperCase();
   const sort = req.query.sort === 'oldest' ? 'ASC' : 'DESC';
-  const from = `FROM users u JOIN students s ON s.user_id = u.id
-    WHERE u.role = 'student' AND u.approval_status = $1
-      AND (u.student_approval_requested_at IS NOT NULL OR u.approval_status IN ('pending', 'rejected'))
-      AND (s.name ILIKE $2 OR s.prn ILIKE $2)
-      AND ($3 = '' OR s.department_code = $3)`;
   try {
+    const hasHistory = await hasStudentApprovalHistory(prisma);
+    // Migration 0009 backfills decisions from the same audit trail.
+    const legacyDecision = hasHistory ? '' : `LEFT JOIN LATERAL (
+      SELECT a.id, a.user_id, a.created_at, a.correction_reason FROM audit_logs a
+      WHERE a.entity_type = 'user' AND a.entity_id = u.id::text
+        AND a.action IN ('APPROVE_STUDENT_ACCOUNT', 'REJECT_STUDENT_ACCOUNT')
+      ORDER BY a.created_at DESC, a.id DESC LIMIT 1
+    ) decision ON true`;
+    const requestRecorded = hasHistory ? 'u.student_approval_requested_at IS NOT NULL' : 'decision.id IS NOT NULL';
+    const decisionFields = hasHistory
+      ? `u.student_approval_decided_by AS decided_by, u.student_approval_decided_at AS decided_at,
+         u.student_rejection_reason AS rejection_reason`
+      : `decision.user_id AS decided_by, decision.created_at AS decided_at,
+         CASE WHEN u.approval_status = 'rejected' THEN decision.correction_reason END AS rejection_reason`;
+    const from = `FROM users u JOIN students s ON s.user_id = u.id ${legacyDecision}
+      WHERE u.role = 'student' AND u.approval_status = $1
+        AND (${requestRecorded} OR u.approval_status IN ('pending', 'rejected'))
+        AND (s.name ILIKE $2 OR s.prn ILIKE $2)
+        AND ($3 = '' OR s.department_code = $3)`;
     const [count, rows] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS count ${from}`, [status, search, department]),
       pool.query(`SELECT u.id AS user_id, u.username, u.created_at, u.approval_status,
-        u.student_approval_decided_by AS decided_by, u.student_approval_decided_at AS decided_at,
-        u.student_rejection_reason AS rejection_reason, s.id AS student_id, s.student_id AS student_code,
+        ${decisionFields}, s.id AS student_id, s.student_id AS student_code,
         s.prn, s.name, s.department_code, s.department_name, s.semester, s.phone, s.email,
         s.gender, s.class_course, s.division, s.admission_number, s.chest_number
         ${from} ORDER BY u.created_at ${sort}, u.id ${sort} LIMIT $4 OFFSET $5`,

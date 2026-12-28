@@ -609,6 +609,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       const baseUser = cleanName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
       const tempUsername = `__stu_${randomUUID()}`;
       const uRes = await tx.user.create({
+        select: { id: true },
         data: { username: tempUsername, password_hash: hash, role: 'student', must_change_password: true },
       });
 
@@ -618,7 +619,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       while (await tx.user.findUnique({ where: { username }, select: { id: true } })) {
         username = `${baseUser}${seq}${suffix++}`;
       }
-      await tx.user.update({ where: { id: uRes.id }, data: { username } });
+      await tx.user.update({ where: { id: uRes.id }, select: { id: true }, data: { username } });
 
       const studentId = `STU${year}${seq}`;
       const sRes = await tx.student.create({
@@ -1136,6 +1137,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
           const chestNumber = await generateChestNumber(row.department_code, row.semester, tx);
           const baseUser = row.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
           const tempUser = await tx.user.create({
+            select: { id: true },
             data: {
               username: `__imp_${randomUUID()}`,
               email: row.email,
@@ -1152,7 +1154,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
           while (await tx.user.findUnique({ where: { username }, select: { id: true } })) {
             username = `${baseUser}${seq}${suffix++}`;
           }
-          await tx.user.update({ where: { id: tempUser.id }, data: { username } });
+          await tx.user.update({ where: { id: tempUser.id }, select: { id: true }, data: { username } });
 
           await tx.student.create({
             data: {
