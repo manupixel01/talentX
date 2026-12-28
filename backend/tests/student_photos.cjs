@@ -74,10 +74,10 @@ async function createStudent(adminToken, prn, department) {
 }
 
 async function studentToken(student) {
-  const loginResult = await login(student.username, '123');
+  const loginResult = await login(student.username, student.temporary_password);
   const changed = await request('/auth/change-password', {
     method: 'POST', token: loginResult.token,
-    body: { currentPassword: '123', newPassword: 'Photo-Test@12345' },
+    body: { currentPassword: student.temporary_password, newPassword: 'Photo-Test@12345' },
   });
   assert.equal(changed.status, 200);
   return (await login(student.username, 'Photo-Test@12345')).token;

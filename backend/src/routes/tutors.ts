@@ -83,7 +83,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
           username: username.trim(),
           email: email || null,
           password_hash: hash,
-          role: 'admin',
+          role: 'tutor',
           must_change_password: true,
         },
       });

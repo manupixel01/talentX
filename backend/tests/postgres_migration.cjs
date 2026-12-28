@@ -122,8 +122,8 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     login('admin1', 'Admin@123'),
     login('superadmin', 'Admin@123'),
     login('judge1', 'Judge@123'),
-    login(concurrentAdminCreates[0].data.username, '123'),
-    login(concurrentAdminCreates[1].data.username, '123'),
+    login(concurrentAdminCreates[0].data.username, concurrentAdminCreates[0].data.temporary_password),
+    login(concurrentAdminCreates[1].data.username, concurrentAdminCreates[1].data.temporary_password),
   ]);
   assert.equal(concurrentLogins.length, 5);
 
@@ -146,7 +146,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     where: { key: 'institution_name' },
     data: { value: 'TEMPORARY MUTATED ACADEMY' },
   });
-  await restoreDatabaseBackup(backupFile);
+  await restoreDatabaseBackup(backupFile, { clean: true });
   const restoredSetting = await prisma.systemSetting.findUnique({ where: { key: 'institution_name' } });
   assert.equal(restoredSetting.value, 'Springfield Academy');
 

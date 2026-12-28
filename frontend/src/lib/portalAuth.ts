@@ -25,12 +25,11 @@ export const PORTAL_LOGIN_PATHS: Record<PortalRole, string> = {
   judge: '/judge/login',
   admin: '/admin/login',
   superadmin: '/superadmin/login',
-  owner: '/login',
+  owner: '/owner/login',
 };
 
 export function getPortalRoleRejection(expectedRole: PortalRole, actualRole?: string): string | null {
   if (actualRole === expectedRole) return null;
-  if (expectedRole === 'student' && actualRole === 'owner') return null;
 
   const expectedLabel = PORTAL_ROLE_LABELS[expectedRole];
   if (actualRole === 'student') {

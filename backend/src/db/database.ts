@@ -179,25 +179,6 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
       return { status: 'conflict', conflictRole: conflictingUser.role, resolution };
     }
 
-    // Ensure chk_users_role permits 'owner' cleanly even before manual migrate deploy
-    const { rows: constraintRows } = await pool.query(
-      `SELECT pg_get_constraintdef(c.oid) AS def
-       FROM pg_constraint c
-       JOIN pg_class t ON t.oid = c.conrelid
-       JOIN pg_namespace n ON n.oid = t.relnamespace
-       WHERE n.nspname = current_schema()
-         AND t.relname = 'users'
-         AND c.conname = 'chk_users_role'`
-    );
-    const currentDef = String(constraintRows[0]?.def || '');
-    if (currentDef && !currentDef.includes("'owner'")) {
-      await pool.query(`
-        ALTER TABLE "users"
-          DROP CONSTRAINT IF EXISTS "chk_users_role",
-          ADD CONSTRAINT "chk_users_role" CHECK ("role" IN ('owner', 'superadmin', 'admin', 'judge', 'student'))
-      `);
-    }
-
     const passwordHash = await hashPassword(initialPassword);
     await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -241,22 +222,6 @@ export function initDB(): Promise<void> {
   globalForDb.__initPromise = (async () => {
     await prisma.$queryRaw`SELECT 1`;
 
-    // Check column existence first to avoid AccessExclusiveLock DDL on every serverless cold start
-    const { rows: lockCols } = await pool.query(
-      `SELECT column_name
-       FROM information_schema.columns
-       WHERE table_schema = current_schema()
-         AND table_name = 'users'
-         AND column_name IN ('failed_login_attempts', 'locked_until')`
-    );
-    if (lockCols.length < 2) {
-      await pool.query(`
-        ALTER TABLE users
-          ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0,
-          ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ(6)
-      `);
-    }
-
     // Only upsert missing official departments to keep cold starts lightweight
     const existingDepts = await prisma.department.findMany({ select: { code: true } });
     const existingDeptCodes = new Set(existingDepts.map((d) => d.code));
@@ -275,21 +240,23 @@ export function initDB(): Promise<void> {
     });
 
     const userCount = await prisma.user.count();
-    if (userCount === 0) {
-      const { seed } = await import('./seed');
-      await seed();
+    if (userCount === 0 && (process.env.NODE_ENV === 'production' || process.env.TALENTX_DEMO_SEED === 'true')) {
+      const client = await pool.connect();
+      try {
+        await client.query('SELECT pg_advisory_lock($1)', [18473021]);
+        if (await prisma.user.count() === 0) {
+          const { seed } = await import('./seed');
+          await seed();
+        }
+      } finally {
+        try {
+          await client.query('SELECT pg_advisory_unlock($1)', [18473021]);
+          client.release();
+        } catch {
+          client.release(true);
+        }
+      }
     }
-
-    // Promote legacy pending registrations only while their event remains unlocked.
-    await pool.query(
-      `UPDATE event_registrations er
-       SET approval_status = 'approved'
-       FROM events e
-       WHERE er.event_id = e.id
-         AND er.approval_status = 'pending'
-         AND e.results_finalized = false
-         AND NOT EXISTS (SELECT 1 FROM scores sc WHERE sc.event_id = e.id)`
-    );
 
     const defaultSettings: Array<{ key: string; value: string }> = [
       { key: 'default_team_max_members', value: String(DEFAULT_TEAM_MAX_MEMBERS) },
@@ -341,8 +308,9 @@ export async function closeDB(): Promise<void> {
 }
 
 function resolvePgBinary(name: 'pg_dump' | 'pg_restore' | 'psql'): string {
+  const executable = process.platform === 'win32' ? `${name}.exe` : name;
   const candidates = [
-    process.env.PG_BIN_DIR ? path.join(process.env.PG_BIN_DIR, name) : null,
+    process.env.PG_BIN_DIR ? path.join(process.env.PG_BIN_DIR, executable) : null,
     `/opt/homebrew/opt/postgresql@16/bin/${name}`,
     `/opt/homebrew/opt/libpq/bin/${name}`,
     `/opt/homebrew/bin/${name}`,
@@ -353,7 +321,7 @@ function resolvePgBinary(name: 'pg_dump' | 'pg_restore' | 'psql'): string {
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
   }
-  return name;
+  return executable;
 }
 
 function parsePgConnectionEnv(databaseUrl: string): {
@@ -486,7 +454,7 @@ export async function restoreDatabaseBackup(sourcePath: string, options?: { clea
     conn.database,
     '--no-owner',
     '--no-privileges',
-    ...(options?.clean !== false ? ['--clean', '--if-exists'] : []),
+    ...(options?.clean === true ? ['--clean', '--if-exists'] : []),
     '--single-transaction',
     resolved,
   ];

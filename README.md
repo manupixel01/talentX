@@ -11,7 +11,7 @@ TalentX is a full-stack web application for managing school/college sports, arts
 
 ## Prerequisites
 
-- Node.js v20+ (v24 recommended in `package.json` engines)
+- Node.js v24+
 - npm v9+
 - PostgreSQL 15+ (local installation, Docker, or managed cloud PostgreSQL such as Render, Neon, Supabase, or AWS RDS)
 - PostgreSQL client utilities (`pg_dump`, `pg_restore`, `psql`) for backup and restore commands
@@ -51,7 +51,7 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
-On first backend startup (`npm run dev` or `npm start`), `initDB()` automatically ensures official departments, default settings, and initial seed accounts exist if the `users` table is empty, and promotes any legacy pending event registrations so students can participate immediately without registration approval.
+Startup ensures the official departments and default settings exist. An empty production database requires `INITIAL_SUPERADMIN_USERNAME` and a unique `INITIAL_SUPERADMIN_PASSWORD` of at least 16 characters. The first sign-in requires a password change. Development demo seeding is opt-in with `TALENTX_DEMO_SEED=true` or `npm run db:seed` in the backend. Startup preserves pending approvals.
 
 ### 4. Start development servers
 ```bash
@@ -90,11 +90,7 @@ If you have an existing SQLite database (e.g., `backend/data/sports_arts.db`), m
    cd backend
    npm run db:migrate:sqlite -- ./data/sports_arts.db
    ```
-   Pass `--reset` only when migrating into a database that already contains seed rows you want replaced by the SQLite dataset:
-   ```bash
-   cd backend
-   npm run db:migrate:sqlite -- ./data/sports_arts.db --reset
-   ```
+   Use a new, empty PostgreSQL database for migration. Do not use the destructive `--reset` option on a database containing user data.
 4. **Keep the original SQLite file** (`backend/data/sports_arts.db`) preserved until you have verified all reports, logins, and counts on PostgreSQL.
 
 ---
@@ -117,15 +113,16 @@ cd backend
 # Verify archive integrity without modifying the database:
 npm run db:restore -- ./data/backups/<backup-file>.dump --verify-only
 
-# Restore into the configured DATABASE_URL (single-transaction clean restore):
-npm run db:restore -- ./data/backups/<backup-file>.dump
+# Restore into a new, empty target configured by DATABASE_URL (single transaction):
+npm run db:restore -- ./data/backups/<backup-file>.dump --confirm-restore
+# Add --clean only for an explicitly approved restore to a disposable target.
 ```
 
 Or using standard `pg_dump` / `pg_restore` directly:
 ```bash
 pg_dump "$DATABASE_URL" --no-owner --no-privileges -Fc -f sports_arts.dump
 pg_restore --list sports_arts.dump
-pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges -d "$DATABASE_URL" sports_arts.dump
+pg_restore --single-transaction --no-owner --no-privileges -d "$DATABASE_URL" sports_arts.dump
 ```
 
 ---
@@ -143,6 +140,8 @@ pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges -
    - `PGPOOL_MAX=20`
    - `PG_SSL=true`
    - `PG_SSL_REJECT_UNAUTHORIZED=true`
+   - For the first empty database, configure `INITIAL_SUPERADMIN_USERNAME` and `INITIAL_SUPERADMIN_PASSWORD` securely. Optionally configure `OWNER_INITIAL_PASSWORD` for the owner bootstrap.
+   - Set `VITE_API_URL` to the backend origin in the frontend deployment before building. Same-origin deployments can use `/api`.
 3. **Run Migrations and Build**:
    ```bash
    cd backend
@@ -158,14 +157,14 @@ pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges -
    ```
 5. **Post-Deploy Verification**:
    - Change all default administrator, judge, and tutor passwords immediately.
-   - Verify `/api/events`, `/api/students`, `/api/points/departments`, and `/api/certificates/verify/:code`.
+   - Verify authenticated requests to `/api/events`, `/api/students`, `/api/points/departments`, and public certificate verification.
    - Schedule automated `pg_dump` backups and test `pg_restore --list` periodically.
 
 ---
 
 ## Running Tests
 
-Ensure `DATABASE_URL` (or `TEST_DATABASE_URL`) points to a reachable PostgreSQL instance where the configured role can create/drop test databases (`sports_arts_test_*`), then run:
+Use a disposable PostgreSQL instance with a role that can create test databases. The suites create uniquely named databases and do not drop existing databases. Run:
 
 ```bash
 DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public" npm test
@@ -177,7 +176,7 @@ Tests automatically create isolated per-suite PostgreSQL databases and never tou
 
 ## Default Login Credentials (Development Seed Only)
 
-> **Important:** Student accounts do **not** share a default password. Each newly created, imported, or seeded student receives a unique generated temporary password (`temporary_password`) and is required to set a strong password (12+ characters with uppercase, lowercase, and numeric characters) on first sign-in.
+Student creation, import, reset, and self-registration return a unique temporary password once. Save and deliver it securely. Students must change it on first sign-in. Seeded development students have random passwords and can be reset by an administrator.
 
 | Role | Username | Password | Notes |
 |---|---|---|---|
@@ -187,7 +186,7 @@ Tests automatically create isolated per-suite PostgreSQL databases and never tou
 | Judge 1 | `judge1` | `Judge@123` (dev seed) | Score assigned events |
 | Judge 2 | `judge2` | `Judge@123` (dev seed) | Score assigned events |
 | Tutor | Set by admin | Unique generated `temporary_password` | Returned once on creation; change required on first login |
-| Students | PRN / `student001`..`student015` | Unique generated `temporary_password` | Returned once on creation/import/reset; change required on first login |
+| Students | PRN / `student001`..`student015` | Reset through an administrator | Change required on first login |
 
 > **Security notice:** Change all seeded administrator and judge credentials immediately before deploying to production, and configure `JWT_SECRET` in `backend/.env`.
 

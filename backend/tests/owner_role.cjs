@@ -57,7 +57,7 @@ async function login(username, password) {
   return res.data;
 }
 
-test('frontend Student Login routes authenticated Owner accounts without an Owner login option', () => {
+test('frontend routes owner accounts through their dedicated portal', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
   const dashSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/admin/Dashboard.tsx'), 'utf8');
   const tutorLoginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/TutorLogin.tsx'), 'utf8');
@@ -71,7 +71,7 @@ test('frontend Student Login routes authenticated Owner accounts without an Owne
   assert.match(dashSrc, /Admin Dashboard/);
   assert.match(tutorLoginSrc, /RoleLoginPage role="tutor"/);
   assert.match(portalAuthSrc, /actualRole === expectedRole/);
-  assert.match(portalAuthSrc, /expectedRole === 'student' && actualRole === 'owner'/);
+  assert.doesNotMatch(portalAuthSrc, /expectedRole === 'student' && actualRole === 'owner'/);
   assert.match(portalLoginFormSrc, /getPortalHomePath\(user\.role\)/);
   assert.doesNotMatch(loginSrc, /Owner Login/);
   assert.match(portalAuthSrc, /owner: 'Owner'/);
@@ -185,14 +185,14 @@ test('owner login works via auth API, enforces first-login password change, pres
     },
   });
   assert.equal(stuCreate.status, 201);
-  assert.equal(stuCreate.data.temporary_password, undefined);
-  const stuTempLogin = await login('OWNERSTU001', '123');
+  assert.ok(stuCreate.data.temporary_password);
+  const stuTempLogin = await login('OWNERSTU001', stuCreate.data.temporary_password);
   const stuPw = `StuStrong#${crypto.randomBytes(4).toString('hex')}1A`;
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: stuTempLogin.token,
-      body: { currentPassword: '123', newPassword: stuPw },
+      body: { currentPassword: stuCreate.data.temporary_password, newPassword: stuPw },
     })).status,
     200
   );

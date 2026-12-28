@@ -45,7 +45,7 @@ test('students can register and receive approval before migration 0009', async (
   };
   const reg = await request('/auth/register', 'POST', details);
   assert.equal(reg.status, 201);
-  const signedIn = () => request('/auth/login', 'POST', { username: reg.body.username, password: '123' });
+  const signedIn = () => request('/auth/login', 'POST', { username: reg.body.username, password: reg.body.temporary_password });
   assert.equal((await signedIn()).status, 403);
   assert.equal((await request('/auth/register', 'POST', details)).status, 409);
 
@@ -80,7 +80,7 @@ test('students can register and receive approval before migration 0009', async (
   assert.equal(history.status, 200);
   assert.equal(history.body.data[0].rejection_reason, reason);
   assert.equal(
-    (await request('/auth/login', 'POST', { username: rejected.body.username, password: '123' })).status,
+    (await request('/auth/login', 'POST', { username: rejected.body.username, password: rejected.body.temporary_password })).status,
     403,
   );
 

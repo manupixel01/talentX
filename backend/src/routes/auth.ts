@@ -158,7 +158,10 @@ router.post('/login', async (req: any, res: Response) => {
       select: { name: true, department_code: true, department_name: true },
     });
 
-    const effectiveRole = tutorProfile ? 'tutor' : user.role;
+    const effectiveRole = user.role === 'admin' && tutorProfile ? 'tutor' : user.role;
+    if (effectiveRole === 'tutor' && !tutorProfile) {
+      return res.status(403).json({ error: 'Your tutor profile is incomplete. Contact the administrator.' });
+    }
     let name = tutorProfile?.name || user.username;
 
     if (effectiveRole === 'owner' || effectiveRole === 'superadmin' || effectiveRole === 'admin') {
@@ -166,12 +169,13 @@ router.post('/login', async (req: any, res: Response) => {
       if (p) name = p.name;
     } else if (effectiveRole === 'judge') {
       const p = await prisma.judge.findUnique({ where: { user_id: user.id }, select: { name: true, is_active: true } });
-      if (p && !p.is_active) {
+      if (!p || !p.is_active) {
         return res.status(403).json({ error: 'Your account is disabled. Please contact the administrator.' });
       }
       if (p) name = p.name;
     } else if (effectiveRole === 'student') {
       const p = await prisma.student.findUnique({ where: { user_id: user.id }, select: { name: true } });
+      if (!p) return res.status(403).json({ error: 'Your student profile is incomplete. Contact the administrator.' });
       if (p) name = p.name;
     }
 
@@ -293,7 +297,7 @@ router.post('/register', async (req: any, res: Response) => {
       return res.status(400).json({ error: 'Select a valid department / course', fieldErrors: { class_course: 'Select a valid department / course' } });
     }
     const { branchCode, branchName } = getBranchClassification(officialDept.code, semInt);
-    const initialPassword = '123';
+    const initialPassword = generateTemporaryPassword();
     const hash = await hashPassword(initialPassword);
     const year = new Date().getFullYear();
 
@@ -372,6 +376,7 @@ router.post('/register', async (req: any, res: Response) => {
       success: true,
       message: 'Registration successful. Please wait for admin approval and log in using your initial password.',
       username,
+      temporary_password: initialPassword,
     });
   } catch (e: any) {
     if (e?.code === 'DUPLICATE_STUDENT_EMAIL') {

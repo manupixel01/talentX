@@ -77,6 +77,10 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '1mb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 100 }));
 app.use('/api', protectErrorResponses);
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(
   '/api',
   rateLimit({

@@ -4,7 +4,7 @@ import { restoreDatabaseBackup, verifyBackupIntegrity, closeDB } from '../db/dat
 async function main() {
   const sourcePath = process.argv[2];
   if (!sourcePath) {
-    console.error('Usage: ts-node src/scripts/restore.ts <path-to-backup.dump|backup.sql> [--verify-only]');
+    console.error('Usage: ts-node src/scripts/restore.ts <path-to-backup.dump|backup.sql> [--verify-only|--confirm-restore] [--clean]');
     process.exitCode = 1;
     return;
   }
@@ -14,7 +14,8 @@ async function main() {
   console.log(`Backup integrity verified (${check.entryCount} entries): ${sourcePath}`);
 
   if (!verifyOnly) {
-    await restoreDatabaseBackup(sourcePath, { clean: true });
+    if (!process.argv.includes('--confirm-restore')) throw new Error('Restore requires --confirm-restore');
+    await restoreDatabaseBackup(sourcePath, { clean: process.argv.includes('--clean') });
     console.log(`PostgreSQL database restored from: ${sourcePath}`);
   }
 }

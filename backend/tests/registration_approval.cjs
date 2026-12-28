@@ -248,7 +248,7 @@ test('immediate event registration without admin approval end-to-end', async () 
     `SELECT approval_status FROM event_registrations WHERE student_id = $1 AND event_id = $2`,
     [studentRows[2].student_id, legEvId]
   );
-  assert.equal(promoted[0].approval_status, 'approved');
+  assert.equal(promoted[0].approval_status, 'pending');
 
   // 5. Group registration works without approval once members accept
   const grpEvCreate = await request(

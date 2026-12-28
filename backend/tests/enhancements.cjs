@@ -114,9 +114,9 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   const bobCred = (importRes.data.createdStudents || []).find((c) => c.username === bobRow.username);
   const charlieCred = (ceImp.data.createdStudents || []).find((c) => c.username === charlieRow.username);
   assert.ok(aliceCred && bobCred && charlieCred);
-  assert.equal(aliceCred.temporary_password, undefined);
-  assert.equal(bobCred.temporary_password, undefined);
-  assert.equal(charlieCred.temporary_password, undefined);
+  assert.ok(aliceCred.temporary_password);
+  assert.ok(bobCred.temporary_password);
+  assert.ok(charlieCred.temporary_password);
 
   async function loginStudentAndActivate(username, tempPw) {
     const tok = await login(username, tempPw);
@@ -128,9 +128,9 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
     return tok;
   }
 
-  const tokAlice = await loginStudentAndActivate(aliceRow.username, '123');
-  const tokBob = await loginStudentAndActivate(bobRow.username, '123');
-  const tokCharlie = await loginStudentAndActivate(charlieRow.username, '123');
+  const tokAlice = await loginStudentAndActivate(aliceRow.username, aliceCred.temporary_password);
+  const tokBob = await loginStudentAndActivate(bobRow.username, bobCred.temporary_password);
+  const tokCharlie = await loginStudentAndActivate(charlieRow.username, charlieCred.temporary_password);
 
   assert.equal((await request('/calendar', 'POST', { title: 'Invalid Date', event_type: 'arts', event_date: '2026-02-30' }, admin)).status, 400);
   assert.equal((await request('/calendar', 'POST', { title: 'Bad Range', event_type: 'arts', event_date: '2026-12-20', end_date: '2026-12-19' }, admin)).status, 400);
