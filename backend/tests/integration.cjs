@@ -49,7 +49,7 @@ test('security and complete competition workflow', async () => {
   await pool.query("UPDATE judges SET email='judge1@example.test', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
   await pool.query("UPDATE judges SET email='judge2@example.test', phone='9000000002' WHERE user_id=(SELECT id FROM users WHERE username='judge2')");
 
-  assert.equal((await request('/auth/admin-reset-password/1', 'POST', {}, admin)).status, 403);
+  assert.equal((await request('/auth/admin-reset-password/1', 'POST', { password: 'TestPassword@2026' }, admin)).status, 403);
   assert.equal((await request('/judges/available-users', 'GET', undefined, admin)).status, 200);
   assert.equal((await request('/scores/event/1/judge', 'GET', undefined, judge)).status, 200);
   assert.equal((await request('/results/event/6', 'GET', undefined, judge)).status, 403);
@@ -82,7 +82,7 @@ test('security and complete competition workflow', async () => {
   assert.equal((await request('/certificates', 'POST', cert, admin)).status, 201);
   assert.equal((await request('/certificates', 'POST', cert, admin)).status, 409);
   const studentResetTarget = await pool.query("SELECT s.id, u.username FROM students s JOIN users u ON u.id = s.user_id WHERE u.username = 'student001'");
-  assert.equal((await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', {}, judge)).status, 403);
+  assert.equal((await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', { password: 'TestPassword@2026' }, judge)).status, 403);
   assert.equal((await request('/auth/logout', 'POST', {}, judge)).status, 200);
   assert.equal((await request('/scores/event/1/judge', 'GET', undefined, judge)).status, 401);
 
@@ -90,31 +90,31 @@ test('security and complete competition workflow', async () => {
   await pool.query("UPDATE users SET is_active = false WHERE username = 'judge1'");
   assert.equal((await request('/scores/event/1/judge', 'GET', undefined, judge)).status, 401);
 
-  const stuReset = await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', {}, admin);
+  const stuReset = await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', { password: 'TestPassword@2026' }, admin);
   assert.equal(stuReset.status, 200);
   assert.equal(stuReset.data.success, true);
-  assert.ok(stuReset.data.temporary_password);
+  assert.equal(stuReset.data.temporary_password, undefined);
   const fixtureStudent = (await pool.query("SELECT id FROM students WHERE user_id=(SELECT id FROM users WHERE username='student001')")).rows[0];
-  const fixtureReset = await request(`/students/${fixtureStudent.id}/reset-password`, 'POST', {}, admin);
+  const fixtureReset = await request(`/students/${fixtureStudent.id}/reset-password`, 'POST', { password: 'TestPassword@2026' }, admin);
   assert.equal(fixtureReset.status, 200);
-  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: fixtureReset.data.temporary_password });
+  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: 'TestPassword@2026' });
   assert.equal(stuFirst.status, 200);
-  assert.equal(stuFirst.data.user.mustChangePassword, 1);
-  assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 403);
+  assert.equal(stuFirst.data.user.mustChangePassword, 0);
+  assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 200);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: fixtureReset.data.temporary_password,
+    currentPassword: 'TestPassword@2026',
     newPassword: 'StudentFirst@1234',
   }, stuFirst.data.token)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 200);
 
-  const reg = await request('/auth/register', 'POST', {
+  const reg = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Test Student', prn: 'TEST123', semester: 1, class_course: 'CHE', gender: 'other',
     date_of_birth: '2005-01-01', phone: '+15551234567', email: 'test.student@example.test',
   });
   assert.equal(reg.status, 201);
   assert.match(reg.data.message, /approval/i);
-  assert.ok(reg.data.temporary_password);
-  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: reg.data.temporary_password })).status, 403);
+  assert.equal(reg.data.temporary_password, undefined);
+  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: 'TestPassword@2026' })).status, 403);
 
   const { rows: pendingRows } = await pool.query('SELECT id, is_active, approval_status FROM users WHERE username = $1', [reg.data.username]);
   const pending = pendingRows[0];
@@ -122,14 +122,14 @@ test('security and complete competition workflow', async () => {
   assert.equal(pending.is_active, false);
   assert.equal((await request('/auth/student-approval-requests', 'GET', undefined, admin)).status, 200);
   assert.equal((await request('/auth/student-approval-requests/' + pending.id, 'PUT', { status: 'approved' }, admin)).status, 200);
-  const approvedToken = await login(reg.data.username, reg.data.temporary_password);
+  const approvedToken = await login(reg.data.username, 'TestPassword@2026');
   assert.ok(approvedToken);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: reg.data.temporary_password,
+    currentPassword: 'TestPassword@2026',
     newPassword: 'ApprovedStu@1234',
   }, approvedToken)).status, 200);
 
-  const rejectedReg = await request('/auth/register', 'POST', {
+  const rejectedReg = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Rejected Student', prn: 'TEST124', semester: 2, class_course: 'CHE', gender: 'other',
     date_of_birth: '2005-01-01', phone: '+15551234568', email: 'rejected.student@example.test',
   });
@@ -142,14 +142,14 @@ test('security and complete competition workflow', async () => {
   assert.equal((await request(approvalPath, 'PUT', { status: 'approved' }, admin)).status, 409);
   const history = await request('/auth/student-approval-requests/history?status=rejected&search=TEST124', 'GET', undefined, admin);
   assert.equal(history.data.data[0].rejection_reason, 'PRN needs correction');
-  const rejectedLogin = await request('/auth/login', 'POST', { username: rejectedReg.data.username, password: rejectedReg.data.temporary_password });
+  const rejectedLogin = await request('/auth/login', 'POST', { username: rejectedReg.data.username, password: 'TestPassword@2026' });
   assert.equal(rejectedLogin.status, 403);
   assert.match(rejectedLogin.data.error, /PRN needs correction/);
   const notice = await pool.query("SELECT message FROM notifications WHERE user_id=$1 AND type='student_rejected'", [rejectedUser]);
   assert.match(notice.rows[0].message, /PRN needs correction/);
   const audit = await pool.query("SELECT correction_reason FROM audit_logs WHERE entity_id=$1 AND action='REJECT_STUDENT_ACCOUNT'", [String(rejectedUser)]);
   assert.equal(audit.rows[0].correction_reason, 'PRN needs correction');
-  const bulkReg = await request('/auth/register', 'POST', {
+  const bulkReg = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Bulk Student', prn: 'TEST125', semester: 1, class_course: 'CHE', gender: 'other',
     date_of_birth: '2005-01-01', phone: '+15551234569', email: 'bulk.student@example.test',
   });

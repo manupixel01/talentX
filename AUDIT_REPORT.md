@@ -1,5 +1,24 @@
 # TalentX application audit and repair
 
+## Current repair review
+
+This review supersedes the historical password-flow and verification details below. Changes are on `audit/full-repair-20261228`. No production database or deployment was accessed.
+
+| Finding | Cause and repair |
+|---|---|
+| Temporary credentials appeared in account workflows | Creation, registration, reset and import generated or returned passwords. These flows now accept supplied passwords, hash them and omit plaintext from responses. Existing account flags remain unchanged. |
+| Owner sign-in appeared in ordinary navigation | The shared staff portal included the owner option. It is now omitted from staff and student navigation. The direct owner sign-in URL and server authorization remain available. |
+| New databases used a fixed academic year | The default was hardcoded. Initialization and seeding now calculate the year using the existing June boundary and respect the environment override. Existing settings are preserved. |
+| The root test command omitted frontend checks | The root test script now runs both backend and frontend suites. |
+
+Application changes cover the account routes, password helpers, database initialization and seed, login and account management screens, and portal navigation. Updated regression tests cover the supplied-password flow and portal visibility. The root test script and README were updated. The full changed-file list is available through `git diff --stat` and `git status --short`.
+
+Verification used isolated PostgreSQL 14 and synthetic records. The combined suite passed 87 of 87 tests with no skips. Backend and frontend TypeScript checks and the frontend production build passed. Prisma validation and a fresh deployment of all 10 existing migrations passed, with no schema difference. Browser checks covered staff navigation, admin login and logout, the student list, and the creation and reset dialogs. No new database migration was required.
+
+Production configuration, real datasets and all role screens in a live deployment remain unverified. Before deployment, back up the database, test against a staging copy, deploy existing migrations with `prisma migrate deploy`, build both applications, and verify the configured API origin and role logins. Existing accounts marked for a password change retain that requirement.
+
+## Historical audit
+
 ## Scope and outcome
 
 The changes are on `audit/repair-application` for review. No production database, deployment, or existing user account was changed. Verification used newly created local PostgreSQL databases and synthetic test records.

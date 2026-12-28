@@ -51,7 +51,7 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
-Startup ensures the official departments and default settings exist. An empty production database requires `INITIAL_SUPERADMIN_USERNAME` and a unique `INITIAL_SUPERADMIN_PASSWORD` of at least 16 characters. The first sign-in requires a password change. Development demo seeding is opt-in with `TALENTX_DEMO_SEED=true` or `npm run db:seed` in the backend. Startup preserves pending approvals.
+Startup ensures the official departments and default settings exist. An empty production database requires `INITIAL_SUPERADMIN_USERNAME` and a unique `INITIAL_SUPERADMIN_PASSWORD` of at least 16 characters. Development demo seeding is opt-in with `TALENTX_DEMO_SEED=true` or `npm run db:seed` in the backend. Startup preserves pending approvals.
 
 ### 4. Start development servers
 ```bash
@@ -176,7 +176,7 @@ Tests automatically create isolated per-suite PostgreSQL databases and never tou
 
 ## Default Login Credentials (Development Seed Only)
 
-Student creation, import, reset, and self-registration return a unique temporary password once. Save and deliver it securely. Students must change it on first sign-in. Seeded development students have random passwords and can be reset by an administrator.
+Account creation and reset require a supplied password. Student self-registration requires the student to choose and confirm a password. New student import rows require a password column. Passwords are hashed and are never returned in API responses. Existing accounts and their password-change flags are preserved.
 
 | Role | Username | Password | Notes |
 |---|---|---|---|
@@ -185,8 +185,8 @@ Student creation, import, reset, and self-registration return a unique temporary
 | Admin 2 | `admin2` | `Admin@123` (dev seed) | Manage students, events, judges |
 | Judge 1 | `judge1` | `Judge@123` (dev seed) | Score assigned events |
 | Judge 2 | `judge2` | `Judge@123` (dev seed) | Score assigned events |
-| Tutor | Set by admin | Unique generated `temporary_password` | Returned once on creation; change required on first login |
-| Students | PRN / `student001`..`student015` | Reset through an administrator | Change required on first login |
+| Tutor | Set by admin | Set by admin | Use the supplied password |
+| Students | `student001`..`student015` | `Student@123` (dev seed) | Reset through an administrator if needed |
 
 > **Security notice:** Change all seeded administrator and judge credentials immediately before deploying to production, and configure `JWT_SECRET` in `backend/.env`.
 

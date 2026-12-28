@@ -71,7 +71,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   assert.equal((await request('/tutors/departments', 'POST', { code: 'TSTAI', name: 'DUPLICATE' }, admin)).status, 409);
 
   // 2. Duplicate PRN prevention
-  const createS1 = await request('/students', 'POST', {
+  const createS1 = await request('/students', 'POST', { password: 'TestPassword@2026',
     name: 'PRN GUARD ONE',
     prn: 'PRNGUARD01',
     class_course: 'TSTAI',
@@ -80,7 +80,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   }, admin);
   assert.equal(createS1.status, 201);
 
-  const dupCreate = await request('/students', 'POST', {
+  const dupCreate = await request('/students', 'POST', { password: 'TestPassword@2026',
     name: 'PRN GUARD DUP',
     prn: 'PRNGUARD01',
     class_course: 'TSTAI',
@@ -88,7 +88,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   }, admin);
   assert.equal(dupCreate.status, 409);
 
-  const dupReg = await request('/auth/register', 'POST', {
+  const dupReg = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Self Reg Dup',
     prn: 'prnguard01',
     semester: 1,
@@ -103,7 +103,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   // 3. Concurrent users creating students & registering simultaneously (no sequence/chest collision)
   const concurrentAdminCreates = await Promise.all(
     Array.from({ length: 8 }, (_, i) =>
-      request('/students', 'POST', {
+      request('/students', 'POST', { password: 'TestPassword@2026',
         name: `CONCURRENT USER ${i + 1}`,
         prn: `PRNCONC${100 + i}`,
         class_course: 'CHE',
@@ -122,8 +122,8 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     login('admin1', 'Admin@123'),
     login('superadmin', 'Admin@123'),
     login('judge1', 'Judge@123'),
-    login(concurrentAdminCreates[0].data.username, concurrentAdminCreates[0].data.temporary_password),
-    login(concurrentAdminCreates[1].data.username, concurrentAdminCreates[1].data.temporary_password),
+    login(concurrentAdminCreates[0].data.username, 'TestPassword@2026'),
+    login(concurrentAdminCreates[1].data.username, 'TestPassword@2026'),
   ]);
   assert.equal(concurrentLogins.length, 5);
 

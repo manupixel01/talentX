@@ -54,16 +54,16 @@ test('athletics individual limits and tutor-only department-scoped relay team ma
     const res = await request('/students', {
       method: 'POST',
       token: admin,
-      body: { name, prn, class_course: dept, semester: 1, gender: 'male' },
+      body: { password: 'TestPassword@2026', name, prn, class_course: dept, semester: 1, gender: 'male' },
     });
     assert.equal(res.status, 201, JSON.stringify(res.data));
-    assert.ok(res.data.temporary_password);
-    const tok = await login(prn, res.data.temporary_password);
+    assert.equal(res.data.temporary_password, undefined);
+    const tok = await login(prn, 'TestPassword@2026');
     assert.equal(
       (await request('/auth/change-password', {
         method: 'POST',
         token: tok,
-        body: { currentPassword: res.data.temporary_password, newPassword: 'RelayStu@1234' },
+        body: { currentPassword: 'TestPassword@2026', newPassword: 'RelayStu@1234' },
       })).status,
       200
     );
@@ -74,15 +74,15 @@ test('athletics individual limits and tutor-only department-scoped relay team ma
     const res = await request('/tutors', {
       method: 'POST',
       token: admin,
-      body: { name, username, department_code: dept },
+      body: { password: 'TestPassword@2026', name, username, department_code: dept },
     });
     assert.equal(res.status, 201, JSON.stringify(res.data));
-    const tok = await login(username, res.data.temporary_password);
+    const tok = await login(username, 'TestPassword@2026');
     assert.equal(
       (await request('/auth/change-password', {
         method: 'POST',
         token: tok,
-        body: { currentPassword: res.data.temporary_password, newPassword: 'RelayTut@1234' },
+        body: { currentPassword: 'TestPassword@2026', newPassword: 'RelayTut@1234' },
       })).status,
       200
     );

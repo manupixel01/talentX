@@ -54,12 +54,12 @@ test('department sports teams, PRN invites, tournaments, event registrations, no
 
   await pool.query("UPDATE judges SET email='judge1@example.test', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
 
-  const tCheRes = await request('/tutors', 'POST', { name: 'CHE Tutor', username: 'tutor_che', department_code: 'CHE' }, admin);
+  const tCheRes = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'CHE Tutor', username: 'tutor_che', department_code: 'CHE' }, admin);
   assert.equal(tCheRes.status, 201);
-  const tutorChe = await completePasswordChange(await login('tutor_che', tCheRes.data.temporary_password), tCheRes.data.temporary_password);
+  const tutorChe = await completePasswordChange(await login('tutor_che', 'TestPassword@2026'), 'TestPassword@2026');
 
   const createStu = async (name, prn, dept, sem = 1) => {
-    const r = await request('/students', 'POST', { name, prn, class_course: dept, semester: sem, gender: 'male' }, admin);
+    const r = await request('/students', 'POST', { password: 'TestPassword@2026', name, prn, class_course: dept, semester: sem, gender: 'male' }, admin);
     assert.equal(r.status, 201, JSON.stringify(r.data));
     return r.data;
   };
@@ -71,11 +71,11 @@ test('department sports teams, PRN invites, tournaments, event registrations, no
   await createStu('CE Player Two', 'PRNCE002', 'CE');
   const sMe1 = await createStu('ME Captain', 'PRNME001', 'ME');
 
-  const tokChe1 = await completePasswordChange(await login(s1.username, s1.temporary_password), s1.temporary_password, 'StudentTest@12345');
-  const tokChe2 = await completePasswordChange(await login(s2.username, s2.temporary_password), s2.temporary_password, 'StudentTest@12345');
-  const tokChe3 = await completePasswordChange(await login(s3.username, s3.temporary_password), s3.temporary_password, 'StudentTest@12345');
-  const tokCe1 = await completePasswordChange(await login(sCe1.username, sCe1.temporary_password), sCe1.temporary_password, 'StudentTest@12345');
-  const tokMe1 = await completePasswordChange(await login(sMe1.username, sMe1.temporary_password), sMe1.temporary_password, 'StudentTest@12345');
+  const tokChe1 = await completePasswordChange(await login(s1.username, 'TestPassword@2026'), 'TestPassword@2026', 'StudentTest@12345');
+  const tokChe2 = await completePasswordChange(await login(s2.username, 'TestPassword@2026'), 'TestPassword@2026', 'StudentTest@12345');
+  const tokChe3 = await completePasswordChange(await login(s3.username, 'TestPassword@2026'), 'TestPassword@2026', 'StudentTest@12345');
+  const tokCe1 = await completePasswordChange(await login(sCe1.username, 'TestPassword@2026'), 'TestPassword@2026', 'StudentTest@12345');
+  const tokMe1 = await completePasswordChange(await login(sMe1.username, 'TestPassword@2026'), 'TestPassword@2026', 'StudentTest@12345');
 
   const configuredFootballCap = await request('/settings/team-limits', 'PUT', { maxMembersBySport: { football: 2 } }, admin);
   assert.equal(configuredFootballCap.status, 200, JSON.stringify(configuredFootballCap.data));

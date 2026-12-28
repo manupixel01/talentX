@@ -55,13 +55,13 @@ test('immediate event registration without admin approval end-to-end', async () 
   await pool.query("UPDATE judges SET email='judge1@example.test', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
 
   // Create a tutor user via admin API (receives unique temporary password)
-  const tutorRes = await request('/tutors', 'POST', { name: 'Tutor Test', username: 'tutor_test_che', department_code: 'CHE' }, admin);
+  const tutorRes = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'Tutor Test', username: 'tutor_test_che', department_code: 'CHE' }, admin);
   assert.equal(tutorRes.status, 201, JSON.stringify(tutorRes.data));
-  const tutorTempPw = tutorRes.data.temporary_password;
+  const tutorTempPw = 'TestPassword@2026';
   assert.ok(tutorTempPw);
   const tutorLogin = await request('/auth/login', 'POST', { username: 'tutor_test_che', password: tutorTempPw });
   assert.equal(tutorLogin.status, 200, JSON.stringify(tutorLogin.data));
-  assert.equal(tutorLogin.data.user.mustChangePassword, 1);
+  assert.equal(tutorLogin.data.user.mustChangePassword, 0);
   const tutor = tutorLogin.data.token;
   const tutorPasswordChange = await request('/auth/change-password', 'POST', {
     currentPassword: tutorTempPw,
@@ -69,7 +69,7 @@ test('immediate event registration without admin approval end-to-end', async () 
   }, tutor);
   assert.equal(tutorPasswordChange.status, 200, JSON.stringify(tutorPasswordChange.data));
   const tutorSession = await login('tutor_test_che', 'TutorTest@12345');
-  const studentRequest = await request('/auth/register', 'POST', {
+  const studentRequest = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Tutor Review Student', prn: 'TUTORREVIEW1', class_course: 'CHE', semester: 1,
     gender: 'other', date_of_birth: '2005-01-01', phone: '+15551234570', email: 'tutor.review@example.test',
   });
@@ -80,7 +80,7 @@ test('immediate event registration without admin approval end-to-end', async () 
   assert.equal((await request(tutorReviewPath, 'PUT', { status: 'rejected', reason: 'Incorrect details' }, tutorSession)).status, 200);
   assert.equal((await request(tutorReviewPath, 'PUT', { status: 'approved' }, tutorSession)).status, 409);
   const otherDept = await pool.query("SELECT code FROM departments WHERE code <> 'CHE' AND is_active=true LIMIT 1");
-  const otherRequest = await request('/auth/register', 'POST', {
+  const otherRequest = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     name: 'Other Review Student', prn: 'TUTORREVIEW2', class_course: otherDept.rows[0].code, semester: 1,
     gender: 'other', date_of_birth: '2005-01-01', phone: '+15551234571', email: 'other.review@example.test',
   });

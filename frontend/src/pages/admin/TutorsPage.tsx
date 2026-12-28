@@ -18,7 +18,7 @@ export function TutorsPage() {
   const create = useMutation({
     mutationFn: async () => (await api.post('/tutors', form)).data,
     onSuccess: (result) => {
-      toast.success(`Tutor created. Username: ${result.username} | Temporary password: ${result.temporary_password}`, { duration: 10000 });
+      toast.success(`Tutor created. Username: ${result.username}`);
       setForm({ name: '', username: '', email: '', phone: '', department_code: '', password: '' });
       setShowForm(false);
       queryClient.invalidateQueries({ queryKey: ['tutors'] });
@@ -69,7 +69,7 @@ export function TutorsPage() {
       <div><label htmlFor="tutor-name" className="form-label">Full name *</label><input id="tutor-name" className="form-input" required value={form.name} onChange={e => setForm({...form, name:e.target.value})}/></div>
       <div><label htmlFor="tutor-username" className="form-label">Username *</label><input id="tutor-username" className="form-input" required value={form.username} onChange={e => setForm({...form, username:e.target.value})} disabled={!!editingTutor}/>{editingTutor && <p className="text-xs text-gray-500 mt-1">Username cannot be changed here.</p>}</div>
       <div><label htmlFor="tutor-dept" className="form-label">Department *</label><select id="tutor-dept" className="form-input bg-white" required value={form.department_code} onChange={e => setForm({...form, department_code:e.target.value})}><option value="">Select department</option>{departments?.map(d => <option key={d.code} value={d.code}>{d.name} ({d.code})</option>)}</select></div>
-      {!editingTutor && <div><label htmlFor="tutor-password" className="form-label">Temporary password</label><input id="tutor-password" className="form-input" type="password" minLength={12} placeholder="Leave blank to auto-generate" value={form.password} onChange={e => setForm({...form, password:e.target.value})}/><p className="text-xs text-gray-500 mt-1">Leave blank to generate a unique temporary password (or enter 12+ characters with upper, lower, and digit). Password change is required on first login.</p></div>}
+      {!editingTutor && <div><label htmlFor="tutor-password" className="form-label">Password *</label><input id="tutor-password" className="form-input" type="password" autoComplete="new-password" minLength={6} required value={form.password} onChange={e => setForm({...form, password:e.target.value})}/></div>}
       <div><label htmlFor="tutor-email" className="form-label">Email</label><input id="tutor-email" className="form-input" type="email" value={form.email} onChange={e => setForm({...form, email:e.target.value})}/></div>
       <div><label htmlFor="tutor-phone" className="form-label">Phone</label><input id="tutor-phone" className="form-input" value={form.phone} onChange={e => setForm({...form, phone:e.target.value})}/></div>
       <div className="sm:col-span-2 flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={() => { setShowForm(false); setEditingTutor(null); }}>Cancel</button><button type="submit" className="btn-primary" disabled={create.isPending || update.isPending || !form.name.trim() || !form.username.trim() || !form.department_code}>{update.isPending ? 'Saving...' : create.isPending ? 'Creating...' : editingTutor ? 'Save Changes' : 'Create Tutor'}</button></div>

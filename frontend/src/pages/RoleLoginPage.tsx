@@ -4,7 +4,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, Award, GraduationCap } from 'lucide-react';
 import { PortalLoginForm } from '../components/auth/PortalLoginForm';
 import { getPortalHomePath } from '../lib/portalAuth';
-import { STAFF_PORTALS, StaffPortalRole } from '../lib/portalRoles';
+import { STAFF_PORTALS, OWNER_LOGIN_CONFIG, type RoleLoginRole } from '../lib/portalRoles';
 import { useAuthStore } from '../store/authStore';
 
 const COLOR_STYLES = {
@@ -14,9 +14,9 @@ const COLOR_STYLES = {
   indigo: { header: 'from-indigo-700 to-sky-600', button: 'bg-indigo-600 hover:bg-indigo-700' },
 } as const;
 
-export default function RoleLoginPage({ role }: { role: StaffPortalRole }) {
+export default function RoleLoginPage({ role }: { role: RoleLoginRole }) {
   const { token, user } = useAuthStore();
-  const portal = STAFF_PORTALS.find(item => item.role === role)!;
+  const portal = role === 'owner' ? OWNER_LOGIN_CONFIG : STAFF_PORTALS.find(item => item.role === role)!;
   const styles = COLOR_STYLES[portal.color];
   const Icon = portal.icon;
 

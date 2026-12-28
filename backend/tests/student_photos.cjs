@@ -67,17 +67,17 @@ async function login(username, password) {
 async function createStudent(adminToken, prn, department) {
   const result = await request('/students', {
     method: 'POST', token: adminToken,
-    body: { name: `Photo ${prn}`, prn, class_course: department, semester: 1, gender: 'female' },
+    body: { password: 'TestPassword@2026', name: `Photo ${prn}`, prn, class_course: department, semester: 1, gender: 'female' },
   });
   assert.equal(result.status, 201, JSON.stringify(result.data));
   return result.data;
 }
 
 async function studentToken(student) {
-  const loginResult = await login(student.username, student.temporary_password);
+  const loginResult = await login(student.username, 'TestPassword@2026');
   const changed = await request('/auth/change-password', {
     method: 'POST', token: loginResult.token,
-    body: { currentPassword: student.temporary_password, newPassword: 'Photo-Test@12345' },
+    body: { currentPassword: 'TestPassword@2026', newPassword: 'Photo-Test@12345' },
   });
   assert.equal(changed.status, 200);
   return (await login(student.username, 'Photo-Test@12345')).token;
@@ -153,13 +153,13 @@ test('student photo uploads validate bytes, permissions, replacement, removal, a
 
   const tutorCreate = await request('/tutors', {
     method: 'POST', token: admin.token,
-    body: { name: 'Photo CHE Tutor', username: 'photo_tutor_che', department_code: 'CHE' },
+    body: { password: 'TestPassword@2026', name: 'Photo CHE Tutor', username: 'photo_tutor_che', department_code: 'CHE' },
   });
   assert.equal(tutorCreate.status, 201);
-  const tutorLogin = await login('photo_tutor_che', tutorCreate.data.temporary_password);
+  const tutorLogin = await login('photo_tutor_che', 'TestPassword@2026');
   const tutorChanged = await request('/auth/change-password', {
     method: 'POST', token: tutorLogin.token,
-    body: { currentPassword: tutorCreate.data.temporary_password, newPassword: 'Tutor-Photo@12345' },
+    body: { currentPassword: 'TestPassword@2026', newPassword: 'Tutor-Photo@12345' },
   });
   assert.equal(tutorChanged.status, 200);
   const tutorAuth = (await login('photo_tutor_che', 'Tutor-Photo@12345')).token;

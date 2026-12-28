@@ -383,16 +383,12 @@ async function loginAs(username, password, forwardedFor = '10.0.0.1') {
 test('security helpers enforce bcrypt cost 12, strong validation, and unique temporary passwords', async () => {
   const {
     BCRYPT_ROUNDS,
-    generateTemporaryPassword,
     validatePasswordStrength,
     hashPassword,
   } = require('../dist/lib/security');
 
   assert.equal(BCRYPT_ROUNDS, 12);
-  const pw1 = generateTemporaryPassword();
-  const pw2 = generateTemporaryPassword();
-  assert.notEqual(pw1, pw2);
-  assert.ok(pw1.length >= 12);
+  const pw1 = 'TestPassword@2026';
   assert.equal(validatePasswordStrength(pw1), null);
   assert.ok(validatePasswordStrength('123'));
   assert.ok(validatePasswordStrength('abcde'));
@@ -517,14 +513,15 @@ test('student initial password 123 login succeeds with forced password change, b
   const adminReset = await api('/api/auth/admin-reset-password/2', {
     method: 'POST',
     token: saLogin.data.token,
+    body: { newPassword: 'TestPassword@2026' },
   });
   assert.equal(adminReset.status, 200);
-  assert.ok(adminReset.data.temporary_password);
+  assert.equal(adminReset.data.temporary_password, undefined);
   assert.equal(state.sessions.some((s) => s.user_id === 2), false);
 
-  const adminReLogin = await loginAs('admin1', adminReset.data.temporary_password, '10.0.3.2');
+  const adminReLogin = await loginAs('admin1', 'TestPassword@2026', '10.0.3.2');
   assert.equal(adminReLogin.status, 200);
-  assert.equal(adminReLogin.data.user.mustChangePassword, 1);
+  assert.equal(adminReLogin.data.user.mustChangePassword, 0);
 });
 
 test('RBAC enforces 401/403 across roles, isolates judges to assigned events, and revokes disabled accounts immediately', async () => {
@@ -548,7 +545,7 @@ test('RBAC enforces 401/403 across roles, isolates judges to assigned events, an
   // Admin -> 200 on admin events, 403 on superadmin routes (/api/admins GET/POST/DELETE)
   assert.equal((await api('/api/events', { token: adminToken })).status, 200);
   assert.equal((await api('/api/admins', { token: adminToken })).status, 403);
-  assert.equal((await api('/api/admins', { method: 'POST', token: adminToken, body: { name: 'X', username: 'x' } })).status, 403);
+  assert.equal((await api('/api/admins', { method: 'POST', token: adminToken, body: { password: 'TestPassword@2026', name: 'X', username: 'x' } })).status, 403);
   assert.equal((await api('/api/admins/2', { method: 'DELETE', token: adminToken })).status, 403);
 
   // Superadmin -> 200 on /api/admins and 201 on creating admin without exposing plaintext password, returning temporary_password once
@@ -556,10 +553,10 @@ test('RBAC enforces 401/403 across roles, isolates judges to assigned events, an
   const newAdmin = await api('/api/admins', {
     method: 'POST',
     token: saToken,
-    body: { name: 'Admin Two', username: 'admin2' },
+    body: { password: 'TestPassword@2026', name: 'Admin Two', username: 'admin2' },
   });
   assert.equal(newAdmin.status, 201);
-  assert.ok(newAdmin.data.temporary_password);
+  assert.equal(newAdmin.data.temporary_password, undefined);
 
   // Judge -> 200 on assigned event (50), 403 on unassigned event (51) and unassigned finalized results (51)
   const jEv50 = await api('/api/events/50', { token: judgeToken });

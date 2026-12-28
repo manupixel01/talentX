@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { generateTemporaryPassword, validatePasswordStrength } from './security';
+import { validatePasswordStrength } from './security';
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_REGEX = /^[+\d][\d\s().-]{5,19}$/;
@@ -49,10 +49,10 @@ export function parseRequiredUsername(raw: unknown): { ok: true; value: string }
 export function resolvePasswordPayload(
   body: any
 ):
-  | { ok: true; isTemporary: boolean; plainPassword: string }
+  | { ok: true; plainPassword: string }
   | { ok: false; error: string } {
   const rawMode = body?.passwordMode ?? body?.mode;
-  if (rawMode !== undefined && rawMode !== 'custom' && rawMode !== 'temporary') {
+  if (rawMode !== undefined && rawMode !== 'custom') {
     return { ok: false, error: 'Invalid password mode' };
   }
 
@@ -65,11 +65,6 @@ export function resolvePasswordPayload(
         ? body.confirm_password
         : undefined;
 
-  const isCustom = rawMode === 'custom' || (rawMode === undefined && rawPassword.length > 0);
-  if (!isCustom) {
-    return { ok: true, isTemporary: true, plainPassword: generateTemporaryPassword() };
-  }
-
   if (!rawPassword) {
     return { ok: false, error: 'Password is required' };
   }
@@ -80,7 +75,7 @@ export function resolvePasswordPayload(
   if (strengthError) {
     return { ok: false, error: strengthError };
   }
-  return { ok: true, isTemporary: false, plainPassword: rawPassword };
+  return { ok: true, plainPassword: rawPassword };
 }
 
 export async function ensureUniqueUsername(

@@ -44,26 +44,26 @@ test('admin analytics API security, validation, deduplication, and filters', asy
   const judge = await login('judge1', 'Judge@123');
 
   // Create a tutor and login as tutor + student
-  const tutorRes = await request('/tutors', 'POST', { name: 'Analytics Tutor', username: 'tutor_analytics_che', department_code: 'CHE' }, admin);
+  const tutorRes = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'Analytics Tutor', username: 'tutor_analytics_che', department_code: 'CHE' }, admin);
   assert.equal(tutorRes.status, 201);
-  const tutor = await login('tutor_analytics_che', tutorRes.data.temporary_password);
+  const tutor = await login('tutor_analytics_che', 'TestPassword@2026');
   assert.equal(
-    (await request('/auth/change-password', 'POST', { currentPassword: tutorRes.data.temporary_password, newPassword: 'TutorTest@12345' }, tutor)).status,
+    (await request('/auth/change-password', 'POST', { currentPassword: 'TestPassword@2026', newPassword: 'TutorTest@12345' }, tutor)).status,
     200
   );
 
   const stuCreate = await request(
     '/students',
     'POST',
-    { name: 'ANALYTICS STUDENT ONE', prn: 'PRNANA1001', class_course: 'CHE', semester: 3, gender: 'female' },
+    { password: 'TestPassword@2026', name: 'ANALYTICS STUDENT ONE', prn: 'PRNANA1001', class_course: 'CHE', semester: 3, gender: 'female' },
     admin
   );
   assert.equal(stuCreate.status, 201);
-  assert.ok(stuCreate.data.temporary_password);
+  assert.equal(stuCreate.data.temporary_password, undefined);
   const stuId = stuCreate.data.id;
-  const stuToken = await login(stuCreate.data.username, stuCreate.data.temporary_password);
+  const stuToken = await login(stuCreate.data.username, 'TestPassword@2026');
   assert.equal(
-    (await request('/auth/change-password', 'POST', { currentPassword: stuCreate.data.temporary_password, newPassword: 'StudentAna@1234' }, stuToken)).status,
+    (await request('/auth/change-password', 'POST', { currentPassword: 'TestPassword@2026', newPassword: 'StudentAna@1234' }, stuToken)).status,
     200
   );
 

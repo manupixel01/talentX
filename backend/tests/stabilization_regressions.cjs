@@ -62,14 +62,14 @@ test('health endpoint, malformed JSON rejection, and case-insensitive PRN login'
   const s1 = await rawRequest('/students', {
     method: 'POST',
     token: admin,
-    body: { name: 'Case Login Stu', prn: 'CASEPRN01', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Case Login Stu', prn: 'CASEPRN01', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   assert.equal(s1.status, 201);
-  assert.ok(s1.data.temporary_password);
+  assert.equal(s1.data.temporary_password, undefined);
 
   const loginLower = await rawRequest('/auth/login', {
     method: 'POST',
-    body: { username: '  caseprn01 ', password: s1.data.temporary_password },
+    body: { username: '  caseprn01 ', password: 'TestPassword@2026' },
   });
   assert.equal(loginLower.status, 200);
   assert.equal(loginLower.data.user.role, 'student');
@@ -112,31 +112,31 @@ test('certificate RBAC isolation, registration deadline/no-duplicate-group rows,
   });
   assert.equal(tutCe.status, 201);
 
-  const tutCheToken = await loginAndActivate('tut_che_reg', tutChe.data.temporary_password || 'Password@123', 'Password@1234');
-  const tutCeToken = await loginAndActivate('tut_ce_reg', tutCe.data.temporary_password || 'Password@123', 'Password@1234');
+  const tutCheToken = await loginAndActivate('tut_che_reg', 'Password@123', 'Password@1234');
+  const tutCeToken = await loginAndActivate('tut_ce_reg', 'Password@123', 'Password@1234');
 
   const stuCheA = await rawRequest('/students', {
     method: 'POST',
     token: admin,
-    body: { name: 'Alpha Che', prn: 'REGCHE01', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Alpha Che', prn: 'REGCHE01', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   const stuCheB = await rawRequest('/students', {
     method: 'POST',
     token: admin,
-    body: { name: 'Beta Che', prn: 'REGCHE02', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Beta Che', prn: 'REGCHE02', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   const stuCheC = await rawRequest('/students', {
     method: 'POST',
     token: admin,
-    body: { name: 'Gamma Che', prn: 'REGCHE03', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Gamma Che', prn: 'REGCHE03', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   assert.equal(stuCheA.status, 201);
   assert.equal(stuCheB.status, 201);
   assert.equal(stuCheC.status, 201);
 
-  const stuAToken = await loginAndActivate('REGCHE01', stuCheA.data.temporary_password, 'Student@12345');
-  const stuBToken = await loginAndActivate('REGCHE02', stuCheB.data.temporary_password, 'Student@12345');
-  const stuCToken = await loginAndActivate('REGCHE03', stuCheC.data.temporary_password, 'Student@12345');
+  const stuAToken = await loginAndActivate('REGCHE01', 'TestPassword@2026', 'Student@12345');
+  const stuBToken = await loginAndActivate('REGCHE02', 'TestPassword@2026', 'Student@12345');
+  const stuCToken = await loginAndActivate('REGCHE03', 'TestPassword@2026', 'Student@12345');
 
   const cats = await rawRequest('/categories', { token: admin });
   const artsCat = cats.data.find((c) => c.name === 'Arts') || cats.data[0];
@@ -278,7 +278,7 @@ test('certificate RBAC isolation, registration deadline/no-duplicate-group rows,
   const stuMe = await rawRequest('/students', {
     method: 'POST',
     token: admin,
-    body: { name: 'Me Captain Reg', prn: 'REGME01', class_course: 'ME', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Me Captain Reg', prn: 'REGME01', class_course: 'ME', semester: 1, gender: 'male' },
   });
   assert.equal(stuMe.status, 201);
 

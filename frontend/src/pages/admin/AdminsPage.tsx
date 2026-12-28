@@ -235,86 +235,15 @@ function PasswordFields({
   );
 }
 
-function TemporaryPasswordModal({
-  username,
-  temporaryPassword,
-  title,
-  onClose,
-}: {
-  username: string;
-  temporaryPassword: string;
-  title: string;
-  onClose: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  useDialogA11y(true, onClose);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(temporaryPassword);
-      setCopied(true);
-      toast.success('Temporary password copied');
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('Unable to copy automatically');
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
-            <h2 className="text-base sm:text-lg font-bold break-words">{title}</h2>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
-          <p className="text-sm text-gray-600">
-            Save this temporary password now. It will not be shown again, and the administrator will be required to change it on first login.
-          </p>
-          <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
-            <div className="text-xs text-gray-500">
-              Username: <span className="font-mono font-semibold text-gray-900">{username}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-sm font-bold text-indigo-700 break-all">{temporaryPassword}</code>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="btn-secondary btn-sm shrink-0 inline-flex items-center gap-1"
-              >
-                {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
-          <button type="button" onClick={onClose} className="btn-primary w-full">
-            Done
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function AdminModal({
   onClose,
   existing,
-  onTemporaryCreated,
 }: {
   onClose: () => void;
   existing?: Admin;
-  onTemporaryCreated: (info: { username: string; temporaryPassword: string; title: string }) => void;
 }) {
   const queryClient = useQueryClient();
   useDialogA11y(true, onClose);
-  const [passwordMode, setPasswordMode] = useState<'custom' | 'temporary'>('custom');
   const [form, setForm] = useState({
     name: existing?.name || '',
     email: existing?.email || '',
@@ -343,10 +272,7 @@ function AdminModal({
           username: form.username,
           email: form.email,
           phone: form.phone,
-          passwordMode,
-          ...(passwordMode === 'custom'
-            ? { password: form.password, confirmPassword: form.confirmPassword }
-            : {}),
+          password: form.password, confirmPassword: form.confirmPassword,
         })
       ).data;
     },
@@ -357,16 +283,8 @@ function AdminModal({
         onClose();
         return;
       }
-      const tempPw = data?.temporary_password;
       toast.success('Admin created!');
       onClose();
-      if (tempPw) {
-        onTemporaryCreated({
-          username: form.username.trim(),
-          temporaryPassword: tempPw,
-          title: 'Admin Created — Temporary Password',
-        });
-      }
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error || 'Failed to save administrator';
@@ -382,7 +300,7 @@ function AdminModal({
       setFormError('Full name and username are required.');
       return;
     }
-    if (!existing && passwordMode === 'custom') {
+    if (!existing) {
       const pwEval = evaluateAdminPassword(form.password);
       if (!pwEval.valid) {
         setFormError(pwEval.error || 'Invalid password');
@@ -457,57 +375,11 @@ function AdminModal({
             />
           </div>
 
-          {!existing && (
-            <div className="pt-2 border-t space-y-3">
-              <div>
-                <span className="form-label block mb-2">Password Setup</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasswordMode('custom');
-                      setFormError('');
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                      passwordMode === 'custom'
-                        ? 'bg-indigo-50 border-indigo-500 text-indigo-700'
-                        : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    Custom Password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasswordMode('temporary');
-                      setFormError('');
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                      passwordMode === 'temporary'
-                        ? 'bg-indigo-50 border-indigo-500 text-indigo-700'
-                        : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    Generate Temporary
-                  </button>
-                </div>
-              </div>
-
-              {passwordMode === 'custom' ? (
-                <PasswordFields
-                  idPrefix="admin-create"
-                  password={form.password}
-                  confirmPassword={form.confirmPassword}
-                  onPasswordChange={(val) => setForm((f) => ({ ...f, password: val }))}
-                  onConfirmChange={(val) => setForm((f) => ({ ...f, confirmPassword: val }))}
-                />
-              ) : (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                  A secure temporary password will be generated on the server and shown once after creation. The admin must change it on first login.
-                </div>
-              )}
-            </div>
-          )}
+          {!existing && <div className="pt-2 border-t">
+            <PasswordFields idPrefix="admin-create" password={form.password} confirmPassword={form.confirmPassword}
+              onPasswordChange={val => setForm(f => ({ ...f, password: val }))}
+              onConfirmChange={val => setForm(f => ({ ...f, confirmPassword: val }))} />
+          </div>}
         </div>
         <div className="flex gap-3 p-6 border-t">
           <button type="button" onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
@@ -516,7 +388,7 @@ function AdminModal({
             disabled={
               !form.name.trim() ||
               !form.username.trim() ||
-              (!existing && passwordMode === 'custom' && (!form.password || !form.confirmPassword)) ||
+              (!existing && (!form.password || !form.confirmPassword)) ||
               mut.isPending
             }
             className="flex-1 btn-primary"
@@ -532,15 +404,12 @@ function AdminModal({
 function ResetAdminPasswordModal({
   admin,
   onClose,
-  onTemporaryReset,
 }: {
   admin: Admin;
   onClose: () => void;
-  onTemporaryReset: (info: { username: string; temporaryPassword: string; title: string }) => void;
 }) {
   const queryClient = useQueryClient();
   useDialogA11y(true, onClose);
-  const [passwordMode, setPasswordMode] = useState<'custom' | 'temporary'>('custom');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [formError, setFormError] = useState('');
@@ -548,21 +417,12 @@ function ResetAdminPasswordModal({
   const mut = useMutation({
     mutationFn: () =>
       api.post(`/admins/${admin.id}/reset-password`, {
-        passwordMode,
-        ...(passwordMode === 'custom' ? { password, confirmPassword } : {}),
+        password, confirmPassword,
       }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['admins'] });
       toast.success(`Password reset for ${admin.name}`);
       onClose();
-      const tempPw = res.data?.temporary_password;
-      if (tempPw) {
-        onTemporaryReset({
-          username: admin.username,
-          temporaryPassword: tempPw,
-          title: 'Admin Password Reset — Temporary Password',
-        });
-      }
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error || 'Failed to reset password';
@@ -574,7 +434,7 @@ function ResetAdminPasswordModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    if (passwordMode === 'custom') {
+    {
       const pwEval = evaluateAdminPassword(password);
       if (!pwEval.valid) {
         setFormError(pwEval.error || 'Invalid password');
@@ -612,56 +472,14 @@ function ResetAdminPasswordModal({
               {formError}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPasswordMode('custom');
-                setFormError('');
-              }}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                passwordMode === 'custom'
-                  ? 'bg-indigo-50 border-indigo-500 text-indigo-700'
-                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              Custom Password
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPasswordMode('temporary');
-                setFormError('');
-              }}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                passwordMode === 'temporary'
-                  ? 'bg-indigo-50 border-indigo-500 text-indigo-700'
-                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              Generate Temporary
-            </button>
-          </div>
-
-          {passwordMode === 'custom' ? (
-            <PasswordFields
-              idPrefix="admin-reset"
-              password={password}
-              confirmPassword={confirmPassword}
-              onPasswordChange={setPassword}
-              onConfirmChange={setConfirmPassword}
-            />
-          ) : (
-            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-              Generates a new temporary password, invalidates existing sessions, and forces a password change on next sign-in.
-            </div>
-          )}
+          <PasswordFields idPrefix="admin-reset" password={password} confirmPassword={confirmPassword}
+            onPasswordChange={setPassword} onConfirmChange={setConfirmPassword} />
         </div>
         <div className="flex gap-3 p-6 border-t">
           <button type="button" onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
           <button
             type="submit"
-            disabled={(passwordMode === 'custom' && (!password || !confirmPassword)) || mut.isPending}
+            disabled={(!password || !confirmPassword) || mut.isPending}
             className="flex-1 btn-primary"
           >
             {mut.isPending ? 'Updating...' : 'Reset Password'}
@@ -676,12 +494,6 @@ export function AdminsPage() {
   const [showModal, setShowModal] = useState<{ show: boolean; edit?: Admin }>({ show: false });
   const [resetTarget, setResetTarget] = useState<Admin | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Admin | null>(null);
-  const [tempCredential, setTempCredential] = useState<{
-    username: string;
-    temporaryPassword: string;
-    title: string;
-  } | null>(null);
-
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuthStore();
   const { data, isLoading, isError, refetch } = useQuery({
@@ -825,7 +637,6 @@ export function AdminsPage() {
         <AdminModal
           onClose={() => setShowModal({ show: false })}
           existing={showModal.edit}
-          onTemporaryCreated={(info) => setTempCredential(info)}
         />
       )}
 
@@ -833,16 +644,6 @@ export function AdminsPage() {
         <ResetAdminPasswordModal
           admin={resetTarget}
           onClose={() => setResetTarget(null)}
-          onTemporaryReset={(info) => setTempCredential(info)}
-        />
-      )}
-
-      {tempCredential && (
-        <TemporaryPasswordModal
-          username={tempCredential.username}
-          temporaryPassword={tempCredential.temporaryPassword}
-          title={tempCredential.title}
-          onClose={() => setTempCredential(null)}
         />
       )}
 

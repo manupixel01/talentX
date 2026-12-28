@@ -47,13 +47,13 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   const judge1 = await login('judge1', 'Judge@123');
   await pool.query("UPDATE judges SET email='j1@test.local', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
 
-  const tutorRes = await request('/tutors', 'POST', { name: 'Tutor CHE', username: 'tutor_che_enh', department_code: 'CHE' }, admin);
+  const tutorRes = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'Tutor CHE', username: 'tutor_che_enh', department_code: 'CHE' }, admin);
   assert.equal(tutorRes.status, 201);
-  const tutorTempPw = tutorRes.data.temporary_password;
+  const tutorTempPw = 'TestPassword@2026';
   assert.ok(tutorTempPw);
   const tutorLogin = await request('/auth/login', 'POST', { username: 'tutor_che_enh', password: tutorTempPw });
   assert.equal(tutorLogin.status, 200, JSON.stringify(tutorLogin.data));
-  assert.equal(tutorLogin.data.user.mustChangePassword, 1);
+  assert.equal(tutorLogin.data.user.mustChangePassword, 0);
   const tutorChe = tutorLogin.data.token;
   const tutorPasswordChange = await request('/auth/change-password', 'POST', {
     currentPassword: tutorTempPw,
@@ -63,11 +63,11 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
 
   const previewRes = await request('/students/import/preview', 'POST', {
     students: [
-      { name: 'Alice CHE', prn: 'PRN26001', department_code: 'CHE', semester: 1, gender: 'female', email: 'alice@college.test' },
-      { name: 'Bob CHE', prn: 'PRN26002', department_code: 'CHE', semester: 2, gender: 'male' },
-      { name: 'Dup Batch', prn: 'PRN26001', department_code: 'CHE', semester: 1 },
-      { name: 'Bad Sem', prn: 'PRN26003', department_code: 'CHE', semester: 9 },
-      { name: 'Cross Dept', prn: 'PRN26004', department_code: 'CE', semester: 1 },
+      { password: 'TestPassword@2026', name: 'Alice CHE', prn: 'PRN26001', department_code: 'CHE', semester: 1, gender: 'female', email: 'alice@college.test' },
+      { password: 'TestPassword@2026', name: 'Bob CHE', prn: 'PRN26002', department_code: 'CHE', semester: 2, gender: 'male' },
+      { password: 'TestPassword@2026', name: 'Dup Batch', prn: 'PRN26001', department_code: 'CHE', semester: 1 },
+      { password: 'TestPassword@2026', name: 'Bad Sem', prn: 'PRN26003', department_code: 'CHE', semester: 9 },
+      { password: 'TestPassword@2026', name: 'Cross Dept', prn: 'PRN26004', department_code: 'CE', semester: 1 },
     ],
   }, tutorChe);
   assert.equal(previewRes.status, 200);
@@ -78,27 +78,27 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
 
   const importRes = await request('/students/import', 'POST', {
     students: [
-      { name: 'Alice CHE', prn: 'PRN26001', department_code: 'CHE', semester: 1, gender: 'female', email: 'alice@college.test' },
-      { name: 'Bob CHE', prn: 'PRN26002', department_code: 'CHE', semester: 2, gender: 'male' },
+      { password: 'TestPassword@2026', name: 'Alice CHE', prn: 'PRN26001', department_code: 'CHE', semester: 1, gender: 'female', email: 'alice@college.test' },
+      { password: 'TestPassword@2026', name: 'Bob CHE', prn: 'PRN26002', department_code: 'CHE', semester: 2, gender: 'male' },
     ],
   }, tutorChe);
   assert.equal(importRes.status, 200);
   assert.equal(importRes.data.created, 2);
 
   assert.equal((await request('/students/import', 'POST', {
-    students: [{ name: 'Alice Updated', prn: 'PRN26001', department_code: 'CHE', semester: 1 }],
+    students: [{ password: 'TestPassword@2026', name: 'Alice Updated', prn: 'PRN26001', department_code: 'CHE', semester: 1 }],
     updateExisting: true, confirmOverwrite: false,
   }, tutorChe)).status, 400);
 
   const overwriteRes = await request('/students/import', 'POST', {
-    students: [{ name: 'Alice Updated', prn: 'PRN26001', department_code: 'CHE', semester: 1 }],
+    students: [{ password: 'TestPassword@2026', name: 'Alice Updated', prn: 'PRN26001', department_code: 'CHE', semester: 1 }],
     updateExisting: true, confirmOverwrite: true,
   }, tutorChe);
   assert.equal(overwriteRes.status, 200);
   assert.equal(overwriteRes.data.updated, 1);
 
   const ceImp = await request('/students/import', 'POST', {
-    students: [{ name: 'Charlie CE', prn: 'PRNCE2601', department_code: 'CE', semester: 1, gender: 'male' }],
+    students: [{ password: 'TestPassword@2026', name: 'Charlie CE', prn: 'PRNCE2601', department_code: 'CE', semester: 1, gender: 'male' }],
   }, admin);
   assert.equal(ceImp.status, 200);
   assert.equal(ceImp.data.created, 1);
@@ -114,9 +114,9 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   const bobCred = (importRes.data.createdStudents || []).find((c) => c.username === bobRow.username);
   const charlieCred = (ceImp.data.createdStudents || []).find((c) => c.username === charlieRow.username);
   assert.ok(aliceCred && bobCred && charlieCred);
-  assert.ok(aliceCred.temporary_password);
-  assert.ok(bobCred.temporary_password);
-  assert.ok(charlieCred.temporary_password);
+  assert.equal(aliceCred.temporary_password, undefined);
+  assert.equal(bobCred.temporary_password, undefined);
+  assert.equal(charlieCred.temporary_password, undefined);
 
   async function loginStudentAndActivate(username, tempPw) {
     const tok = await login(username, tempPw);
@@ -128,9 +128,9 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
     return tok;
   }
 
-  const tokAlice = await loginStudentAndActivate(aliceRow.username, aliceCred.temporary_password);
-  const tokBob = await loginStudentAndActivate(bobRow.username, bobCred.temporary_password);
-  const tokCharlie = await loginStudentAndActivate(charlieRow.username, charlieCred.temporary_password);
+  const tokAlice = await loginStudentAndActivate(aliceRow.username, 'TestPassword@2026');
+  const tokBob = await loginStudentAndActivate(bobRow.username, 'TestPassword@2026');
+  const tokCharlie = await loginStudentAndActivate(charlieRow.username, 'TestPassword@2026');
 
   assert.equal((await request('/calendar', 'POST', { title: 'Invalid Date', event_type: 'arts', event_date: '2026-02-30' }, admin)).status, 400);
   assert.equal((await request('/calendar', 'POST', { title: 'Bad Range', event_type: 'arts', event_date: '2026-12-20', end_date: '2026-12-19' }, admin)).status, 400);

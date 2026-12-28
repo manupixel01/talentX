@@ -10,7 +10,7 @@
     "install:all": "cd backend && npm install && cd ../frontend && npm install",
     "build:frontend": "cd frontend && npm run build",
     "build": "npm run build --prefix backend && npm run build --prefix frontend",
-    "test": "npm run build --prefix backend && node --test backend/tests/*.cjs",
+    "test": "npm run build --prefix backend && node --test --test-concurrency=3 backend/tests/*.cjs frontend/tests/*.test.mjs",
     "test:pdf": "node --test frontend/tests/*.mjs"
   },
   "devDependencies": {

@@ -42,7 +42,7 @@ export default function ForcePasswordChange() {
     e.preventDefault();
     setError('');
     if (!current) {
-      setError('Please enter your current or temporary password.');
+      setError('Please enter your current password.');
       return;
     }
     if (newPw.length < 6 || newPw.length > 128) {
@@ -98,7 +98,7 @@ export default function ForcePasswordChange() {
         )}
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
-            <label htmlFor="force-pw-current" className="form-label">Current / Temporary Password</label>
+            <label htmlFor="force-pw-current" className="form-label">Current Password</label>
             <div className="relative">
               <input
                 id="force-pw-current"

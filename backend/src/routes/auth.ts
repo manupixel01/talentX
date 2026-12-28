@@ -13,7 +13,6 @@ import { JWT_SECRET } from '../config';
 import {
   ACCOUNT_LOCKOUT_DURATION_MS,
   MAX_FAILED_LOGIN_ATTEMPTS,
-  generateTemporaryPassword,
   hashPassword,
   validatePasswordStrength,
 } from '../lib/security';
@@ -297,7 +296,12 @@ router.post('/register', async (req: any, res: Response) => {
       return res.status(400).json({ error: 'Select a valid department / course', fieldErrors: { class_course: 'Select a valid department / course' } });
     }
     const { branchCode, branchName } = getBranchClassification(officialDept.code, semInt);
-    const initialPassword = generateTemporaryPassword();
+    const initialPassword = typeof body.password === 'string' ? body.password : '';
+    const passwordError = validatePasswordStrength(initialPassword);
+    if (passwordError) return res.status(400).json({ error: passwordError, fieldErrors: { password: passwordError } });
+    if (body.confirmPassword !== initialPassword) {
+      return res.status(400).json({ error: 'Passwords do not match', fieldErrors: { confirmPassword: 'Passwords do not match' } });
+    }
     const hash = await hashPassword(initialPassword);
     const year = new Date().getFullYear();
 
@@ -325,7 +329,7 @@ router.post('/register', async (req: any, res: Response) => {
           username: tempUsername,
           password_hash: hash,
           role: 'student',
-          must_change_password: true,
+          must_change_password: false,
           is_active: false,
           approval_status: 'pending',
           ...(hasHistory ? { student_approval_requested_at: new Date() } : {}),
@@ -374,9 +378,8 @@ router.post('/register', async (req: any, res: Response) => {
     invalidateCachePrefix('dashboard:pending-counts');
     res.status(201).json({
       success: true,
-      message: 'Registration successful. Please wait for admin approval and log in using your initial password.',
+      message: 'Registration successful. Please wait for admin approval and log in using the password you chose.',
       username,
-      temporary_password: initialPassword,
     });
   } catch (e: any) {
     if (e?.code === 'DUPLICATE_STUDENT_EMAIL') {
@@ -782,7 +785,8 @@ router.post('/admin-reset-password/:userId', authenticateToken, requireAdmin, as
       const strengthError = validatePasswordStrength(supplied);
       if (strengthError) return res.status(400).json({ error: strengthError });
     }
-    const resetPassword = supplied || generateTemporaryPassword();
+    if (!supplied) return res.status(400).json({ error: 'New password is required' });
+    const resetPassword = supplied;
     const hash = await hashPassword(resetPassword);
 
     await prisma.$transaction([
@@ -790,7 +794,7 @@ router.post('/admin-reset-password/:userId', authenticateToken, requireAdmin, as
         where: { id: userId },
         data: {
           password_hash: hash,
-          must_change_password: target.role !== 'judge' && !supplied,
+          must_change_password: false,
           failed_login_attempts: 0,
           locked_until: null,
         },
@@ -801,10 +805,7 @@ router.post('/admin-reset-password/:userId', authenticateToken, requireAdmin, as
     await logAction(req.user.id, 'admin_reset_password', 'user', String(userId), 'Admin reset user password');
     res.json({
       success: true,
-      ...(supplied ? {} : { temporary_password: resetPassword }),
-      message: supplied
-        ? 'Password updated and existing sessions invalidated'
-        : 'Temporary password set and existing sessions invalidated',
+      message: 'Password updated and existing sessions invalidated',
     });
   } catch (e: any) {
     res.status(500).json({ error: e.message });

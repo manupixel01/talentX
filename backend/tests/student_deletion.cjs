@@ -58,26 +58,26 @@ test('student deletion preserves historical data, enforces RBAC/department bound
   const admin = await login('admin1', 'Admin@123');
   const judgeToken = await login('judge1', 'Judge@123');
 
-  const tDelChe = await request('/tutors', 'POST', { name: 'Tutor CHE', username: 'tutor_del_che', department_code: 'CHE' }, admin);
+  const tDelChe = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'Tutor CHE', username: 'tutor_del_che', department_code: 'CHE' }, admin);
   assert.equal(tDelChe.status, 201);
-  const tDelCe = await request('/tutors', 'POST', { name: 'Tutor CE', username: 'tutor_del_ce', department_code: 'CE' }, admin);
+  const tDelCe = await request('/tutors', 'POST', { password: 'TestPassword@2026', name: 'Tutor CE', username: 'tutor_del_ce', department_code: 'CE' }, admin);
   assert.equal(tDelCe.status, 201);
-  const tutorChe = await completePasswordChange(await login('tutor_del_che', tDelChe.data.temporary_password), tDelChe.data.temporary_password);
-  await completePasswordChange(await login('tutor_del_ce', tDelCe.data.temporary_password), tDelCe.data.temporary_password);
+  const tutorChe = await completePasswordChange(await login('tutor_del_che', 'TestPassword@2026'), 'TestPassword@2026');
+  await completePasswordChange(await login('tutor_del_ce', 'TestPassword@2026'), 'TestPassword@2026');
 
-  const s1Res = await request('/students', 'POST', { name: 'DEL TEST ONE', prn: 'PRNDEL1001', class_course: 'CHE', semester: 1, gender: 'male' }, admin);
+  const s1Res = await request('/students', 'POST', { password: 'TestPassword@2026', name: 'DEL TEST ONE', prn: 'PRNDEL1001', class_course: 'CHE', semester: 1, gender: 'male' }, admin);
   assert.equal(s1Res.status, 201);
-  const s2Res = await request('/students', 'POST', { name: 'DEL TEST TWO', prn: 'PRNDEL1002', class_course: 'CE', semester: 2, gender: 'female' }, admin);
+  const s2Res = await request('/students', 'POST', { password: 'TestPassword@2026', name: 'DEL TEST TWO', prn: 'PRNDEL1002', class_course: 'CE', semester: 2, gender: 'female' }, admin);
   assert.equal(s2Res.status, 201);
-  const s3Res = await request('/students', 'POST', { name: 'DEL TEST THREE', prn: 'PRNDEL1003', class_course: 'CHE', semester: 1, gender: 'female' }, admin);
+  const s3Res = await request('/students', 'POST', { password: 'TestPassword@2026', name: 'DEL TEST THREE', prn: 'PRNDEL1003', class_course: 'CHE', semester: 1, gender: 'female' }, admin);
   assert.equal(s3Res.status, 201);
 
   const stu1Id = Number(s1Res.data.id);
   const stu2Id = Number(s2Res.data.id);
   const stu3Id = Number(s3Res.data.id);
   const stu1Token = await completePasswordChange(
-    await login(s1Res.data.username, s1Res.data.temporary_password),
-    s1Res.data.temporary_password,
+    await login(s1Res.data.username, 'TestPassword@2026'),
+    'TestPassword@2026',
     'StudentDel@1234'
   );
 
