@@ -328,12 +328,12 @@ test('unauthorized users (judge, tutor, student, unauthenticated) cannot access 
     body: { name: 'Unauth Test Student', prn: 'UNAUTHJ01', admission_number: 'UNAUTHJ01', class_course: 'CHE', semester: 1 },
   });
   assert.equal(stuRes.status, 201);
-  assert.equal(stuRes.data.temporary_password, undefined);
-  const stuTemp = await login('UNAUTHJ01', '123');
+  assert.ok(stuRes.data.temporary_password);
+  const stuTemp = await login('UNAUTHJ01', stuRes.data.temporary_password);
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: stuTemp.token,
-    body: { currentPassword: '123', newPassword: 'StudentFinal@2026' },
+    body: { currentPassword: stuRes.data.temporary_password, newPassword: 'StudentFinal@2026' },
   })).status, 200);
   const stuAuth = await login('UNAUTHJ01', 'StudentFinal@2026');
 

@@ -1,8 +1,6 @@
 import axios from 'axios';
 import { getPortalLoginPath } from './portalAuth';
 
-const DEFAULT_PRODUCTION_API_URL = 'https://talent-x-backend.vercel.app';
-
 export function resolveApiBaseUrl(
   rawValue: unknown = (import.meta as any).env?.VITE_API_URL,
   isProd: boolean = Boolean((import.meta as any).env?.PROD)
@@ -11,12 +9,8 @@ export function resolveApiBaseUrl(
   if (configured) {
     return configured.endsWith('/api') ? configured : `${configured}/api`;
   }
-  if (isProd) {
-    console.warn(
-      `VITE_API_URL is not configured for production build; defaulting API base URL to ${DEFAULT_PRODUCTION_API_URL}/api`
-    );
-    return `${DEFAULT_PRODUCTION_API_URL}/api`;
-  }
+  // Same-origin deployments can serve /api directly. Separate deployments must configure VITE_API_URL.
+  if (isProd) console.warn('VITE_API_URL is unset. Using the same-origin /api endpoint.');
   return '/api';
 }
 
@@ -31,11 +25,17 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (typeof response.data === 'string' && /^\s*(?:<!doctype html|<html[\s>])/i.test(response.data)) {
+      return Promise.reject(new Error('The API returned an HTML page. Check the API URL configuration.'));
+    }
+    return response;
+  },
   (error) => {
     const requestUrl = String(error.config?.url || '');
     const skipAuthRedirect =
-      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/change-password');
+      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/change-password') ||
+      requestUrl.includes('/auth/account/password');
     if (error.response?.status === 401 && !skipAuthRedirect) {
       let role: string | undefined;
       try {

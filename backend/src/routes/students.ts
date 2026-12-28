@@ -8,7 +8,7 @@ import { authenticateToken, requireStudentManager, requireStudent } from '../mid
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, formatChestNumber, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { invalidateCachePrefix } from '../lib/cache';
-import { hashPassword } from '../lib/security';
+import { generateTemporaryPassword, hashPassword } from '../lib/security';
 import {
   deleteStudentPhoto,
   isManagedStudentPhoto,
@@ -20,7 +20,6 @@ import {
 } from '../lib/studentPhoto';
 
 const router = express.Router();
-const DEFAULT_STUDENT_INITIAL_PASSWORD = '123';
 
 function parseOptionalDate(val: any): Date | null {
   if (!val || typeof val !== 'string' || !val.trim()) return null;
@@ -599,7 +598,8 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       return res.status(409).json({ error: `Duplicate PRN: "${cleanPrn}" is already assigned to another student` });
     }
 
-    const hash = await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD);
+    const temporaryPassword = generateTemporaryPassword();
+    const hash = await hashPassword(temporaryPassword);
     const year = new Date().getFullYear();
 
     const created = await prisma.$transaction(async (tx) => {
@@ -649,7 +649,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
     });
 
     invalidateCachePrefix('points:');
-    res.status(201).json({ success: true, ...created });
+    res.status(201).json({ success: true, ...created, temporary_password: temporaryPassword });
   } catch (e: any) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
@@ -910,7 +910,8 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
     if (req.user.role === 'tutor' && student.department_code !== req.user.departmentCode) {
       return res.status(403).json({ error: 'You can only manage students in your assigned department' });
     }
-    const hash = await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD);
+    const temporaryPassword = generateTemporaryPassword();
+    const hash = await hashPassword(temporaryPassword);
     await prisma.$transaction([
       prisma.user.update({
         where: { id: student.user_id },
@@ -924,7 +925,7 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
       prisma.session.deleteMany({ where: { user_id: student.user_id } }),
     ]);
     await logAction(req.user.id, 'UPDATE', 'users', student.user_id.toString(), 'Reset student password');
-    res.json({ success: true });
+    res.json({ success: true, temporary_password: temporaryPassword });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
@@ -1077,10 +1078,16 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
     const year = new Date().getFullYear();
 
     const newRows = validated.filter((r) => r.status === 'valid_new');
-    const defaultStudentHash = newRows.length > 0 ? await hashPassword(DEFAULT_STUDENT_INITIAL_PASSWORD) : null;
+    const credentials = new Map<number, { password: string; hash: string }>();
+    for (let i = 0; i < newRows.length; i += 4) {
+      await Promise.all(newRows.slice(i, i + 4).map(async (row) => {
+        const password = generateTemporaryPassword();
+        credentials.set(row.rowNumber, { password, hash: await hashPassword(password) });
+      }));
+    }
 
     const errors: { rowNumber: number; prn: string; name: string; reason: string }[] = [];
-    const createdStudents: { name: string; prn: string; username: string; chest_number: string }[] = [];
+    const createdStudents: { name: string; prn: string; username: string; chest_number: string; temporary_password: string }[] = [];
     let created = 0;
     let updated = 0;
     let skipped = 0;
@@ -1141,7 +1148,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
             data: {
               username: `__imp_${randomUUID()}`,
               email: row.email,
-              password_hash: defaultStudentHash!,
+              password_hash: credentials.get(row.rowNumber)!.hash,
               role: 'student',
               must_change_password: true,
             },
@@ -1178,6 +1185,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
             },
           });
           createdStudents.push({
+            temporary_password: credentials.get(row.rowNumber)!.password,
             name: row.name,
             prn: row.prn,
             username,

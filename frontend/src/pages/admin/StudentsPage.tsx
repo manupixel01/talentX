@@ -18,6 +18,7 @@ import { ExportMenu } from '../../components/ui/ExportMenu';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useAuthStore } from '../../store/authStore';
 import { formatChestNumber } from '../../lib/utils';
+import { TemporaryCredentialDialog } from '../../components/TemporaryCredentialDialog';
 
 function AddStudentModal({
   onClose,
@@ -29,17 +30,18 @@ function AddStudentModal({
   useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: '', prn: '', admission_number: '', class_course: departmentCode || '', division: '', semester: '1', gender: '', phone: '', email: '' });
+  const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
 
   const mut = useMutation({
     mutationFn: () => api.post('/students', form),
     onSuccess: (res) => {
-      toast.success(`Student created! Username: ${res.data.username}, Chest: ${formatChestNumber(res.data.chest_number)}. First-time password change required.`);
+      setCredential({ username: res.data.username, password: res.data.temporary_password });
       queryClient.invalidateQueries({ queryKey: ['students'] });
-      onClose();
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to add student')
   });
 
+  if (credential) return <TemporaryCredentialDialog {...credential} onClose={onClose} />;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Add Student" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
@@ -321,6 +323,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
                       { header: 'PRN / Username', key: 'username' },
                       { header: 'Name', key: 'name' },
                       { header: 'Chest Number', key: 'chest_number' },
+                      { header: 'Temporary Password', key: 'temporary_password' },
                     ], 'imported_students')}
                     className="btn-secondary btn-sm shrink-0"
                   >
@@ -367,6 +370,7 @@ export function StudentsPage() {
   const [bulkActive, setBulkActive] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [confirmResetId, setConfirmResetId] = useState<Student | null>(null);
+  const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Student | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
@@ -396,8 +400,8 @@ export function StudentsPage() {
 
   const resetPasswordMut = useMutation({
     mutationFn: (id: number) => api.post(`/students/${id}/reset-password`),
-    onSuccess: () => {
-      toast.success('Password reset successfully. Default password: 123');
+    onSuccess: (res) => {
+      setCredential({ username: confirmResetId?.username || '', password: res.data.temporary_password });
       setConfirmResetId(null);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
@@ -725,12 +729,13 @@ export function StudentsPage() {
         </form>
       </Modal>
 
+      {credential && <TemporaryCredentialDialog {...credential} onClose={() => setCredential(null)} />}
       <ConfirmDialog
         isOpen={!!confirmResetId}
         onClose={() => setConfirmResetId(null)}
         onConfirm={() => confirmResetId && resetPasswordMut.mutate(confirmResetId.id)}
         title="Reset Student Password"
-        message={`Reset ${confirmResetId?.name}'s password to the default password 123? Their active sessions will be signed out and they must change it on next login.`}
+        message={`Generate a temporary password for ${confirmResetId?.name}? Active sessions will be signed out.`}
         confirmLabel="Reset Password"
         variant="warning"
         isLoading={resetPasswordMut.isPending}

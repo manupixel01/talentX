@@ -59,11 +59,11 @@ test('admin analytics API security, validation, deduplication, and filters', asy
     admin
   );
   assert.equal(stuCreate.status, 201);
-  assert.equal(stuCreate.data.temporary_password, undefined);
+  assert.ok(stuCreate.data.temporary_password);
   const stuId = stuCreate.data.id;
-  const stuToken = await login(stuCreate.data.username, '123');
+  const stuToken = await login(stuCreate.data.username, stuCreate.data.temporary_password);
   assert.equal(
-    (await request('/auth/change-password', 'POST', { currentPassword: '123', newPassword: 'StudentAna@1234' }, stuToken)).status,
+    (await request('/auth/change-password', 'POST', { currentPassword: stuCreate.data.temporary_password, newPassword: 'StudentAna@1234' }, stuToken)).status,
     200
   );
 

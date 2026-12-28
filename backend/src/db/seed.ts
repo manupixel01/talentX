@@ -17,6 +17,7 @@ export async function seed(): Promise<void> {
     }
     const passwordError = validatePasswordStrength(password);
     if (passwordError) throw new Error(`INITIAL_SUPERADMIN_PASSWORD ${passwordError.toLowerCase()}`);
+    if (password.length < 16) throw new Error('INITIAL_SUPERADMIN_PASSWORD must contain at least 16 characters');
     if (name.length < 2 || name.length > 100) {
       throw new Error('INITIAL_SUPERADMIN_NAME must be between 2 and 100 characters');
     }
@@ -62,7 +63,7 @@ export async function seed(): Promise<void> {
           username,
           password_hash: hash(password),
           role: 'superadmin',
-          must_change_password: false,
+          must_change_password: true,
         },
       });
       await tx.admin.create({ data: { user_id: user.id, name } });

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ts = require('../node_modules/typescript');
 
 function loadTypeScriptExports(relativePath) {
-  const filePath = path.resolve(path.dirname(new URL(import.meta.url).pathname), relativePath);
+  const filePath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), relativePath);
   const source = fs.readFileSync(filePath, 'utf8');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
@@ -38,7 +39,7 @@ test('pending count badges hide zero, expose accessible counts, and cap visible 
 });
 
 test('admin pending counts refresh on focus and after approval decisions', () => {
-  const read = (relativePath) => fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), relativePath), 'utf8');
+  const read = (relativePath) => fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), relativePath), 'utf8');
   const hook = read('../src/hooks/usePendingCounts.ts');
   const approvals = read('../src/pages/admin/StudentAccountApprovalsPage.tsx');
   const withdrawals = read('../src/pages/admin/WithdrawalRequestsPage.tsx');
@@ -61,7 +62,7 @@ test('profile photo validation checks file size, MIME type, and matching extensi
 });
 
 test('calendar keeps compact responsive month cells and a complete selected-date event list', () => {
-  const source = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src/pages/EventCalendarPage.tsx'), 'utf8');
+  const source = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/pages/EventCalendarPage.tsx'), 'utf8');
   assert.match(source, /grid-cols-7/);
   assert.match(source, /h-\[66px\] sm:h-\[96px\] lg:h-\[112px\]/);
   assert.match(source, /selectedDayEvents\.map/);
@@ -73,7 +74,7 @@ test('calendar keeps compact responsive month cells and a complete selected-date
 });
 
 test('certificate preview and batch renderer include each holder photo and wait for image loading', () => {
-  const source = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src/components/CertificatePreview.tsx'), 'utf8');
+  const source = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/components/CertificatePreview.tsx'), 'utf8');
   assert.match(source, /cert\.student_photo_url/);
   assert.match(source, /photo-placeholder/);
   assert.match(source, /waitForImages/);

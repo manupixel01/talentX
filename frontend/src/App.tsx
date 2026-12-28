@@ -1,4 +1,4 @@
-import React, { Component, Suspense, lazy, useEffect } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import { LoadingSkeleton } from './components/ui/LoadingSkeleton';
@@ -104,6 +104,8 @@ function PrivateRoute({
 
 export default function App() {
   const { token, user, sessionVerified, login, logout, setSessionVerified } = useAuthStore();
+  const [verificationError, setVerificationError] = useState(false);
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
   const hasValidSession = Boolean(token && user && sessionVerified && VALID_ROLES.has(user.role));
 
   useEffect(() => {
@@ -114,6 +116,7 @@ export default function App() {
     if (sessionVerified) return;
 
     let active = true;
+    setVerificationError(false);
     api.get('/auth/me')
       .then(({ data }) => {
         if (!active) return;
@@ -124,15 +127,22 @@ export default function App() {
         // Refresh any locally stored role from the backend-verified session identity.
         login(token, data);
       })
-      .catch(() => {
-        if (active) logout();
-      })
-      .finally(() => {
-        if (active) setSessionVerified(true);
+      .catch((error) => {
+        if (!active) return;
+        if (error.response?.status === 401 || error.response?.status === 403) logout();
+        else setVerificationError(true);
       });
 
     return () => { active = false; };
-  }, [token, sessionVerified, login, logout, setSessionVerified]);
+  }, [token, sessionVerified, login, logout, setSessionVerified, verificationAttempt]);
+
+  if (token && !sessionVerified && verificationError) {
+    return <main className="min-h-[50vh] flex flex-col items-center justify-center gap-4 p-6">
+      <p role="alert">Your session could not be verified. Check your connection and try again.</p>
+      <button className="btn-primary" onClick={() => setVerificationAttempt(n => n + 1)}>Retry</button>
+      <button className="btn-secondary" onClick={logout}>Sign out</button>
+    </main>;
+  }
 
   return (
     <AppErrorBoundary>
@@ -144,7 +154,7 @@ export default function App() {
           <Route path="/judge/login" element={<RoleLoginPage role="judge" />} />
           <Route path="/admin/login" element={<RoleLoginPage role="admin" />} />
           <Route path="/superadmin/login" element={<RoleLoginPage role="superadmin" />} />
-          <Route path="/owner/login" element={<Navigate to="/login" replace />} />
+          <Route path="/owner/login" element={<RoleLoginPage role="owner" />} />
           <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
           <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
           <Route path="/change-password" element={<ForcePasswordChange />} />
@@ -162,7 +172,7 @@ export default function App() {
           } />
 
           <Route path="/admin/*" element={
-            <PrivateRoute allowedRoles={['admin', 'superadmin']} redirectTo="/admin/login">
+            <PrivateRoute allowedRoles={['admin']} redirectTo="/admin/login">
               <AdminLayout role="admin" />
             </PrivateRoute>
           } />

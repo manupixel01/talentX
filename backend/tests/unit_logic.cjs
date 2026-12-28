@@ -96,40 +96,19 @@ test('frontend pageTitles maps root path and account routes accurately and depar
   assert.ok(!feConstants.includes('ENGEENING'));
 });
 
-test('frontend API base URL resolves backend domain without duplicate /api or silent prod fallback', () => {
+test('frontend API base URL resolves configured and same-origin endpoints', () => {
   const apiSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/lib/api.ts'), 'utf8');
-  assert.ok(apiSrc.includes("DEFAULT_PRODUCTION_API_URL = 'https://talent-x-backend.vercel.app'"));
-
+  assert.ok(!apiSrc.includes('DEFAULT_PRODUCTION_API_URL'));
   const ts = require('typescript');
-  const fnMatch = apiSrc.match(/export function resolveApiBaseUrl\([\s\S]*?\n\}/);
-  assert.ok(fnMatch, 'resolveApiBaseUrl must be defined in frontend/src/lib/api.ts');
-  const transpiled = ts.transpileModule(
-    fnMatch[0].replace(/\(import\.meta as any\)/g, '({})'),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }
-  ).outputText;
-  const exportsObj = {};
-  const resolveApiBaseUrl = new Function(
-    'exports',
-    `const DEFAULT_PRODUCTION_API_URL = 'https://talent-x-backend.vercel.app'; ${transpiled}; return exports.resolveApiBaseUrl;`
-  )(exportsObj);
-
-  assert.equal(
-    resolveApiBaseUrl('https://talent-x-backend.vercel.app', true),
-    'https://talent-x-backend.vercel.app/api'
-  );
-  assert.equal(
-    resolveApiBaseUrl('https://talent-x-backend.vercel.app/', true),
-    'https://talent-x-backend.vercel.app/api'
-  );
-  assert.equal(
-    resolveApiBaseUrl('https://talent-x-backend.vercel.app/api', true),
-    'https://talent-x-backend.vercel.app/api'
-  );
-  assert.equal(
-    resolveApiBaseUrl('', true),
-    'https://talent-x-backend.vercel.app/api'
-  );
-  assert.equal(resolveApiBaseUrl('', false), '/api');
+  const fn = apiSrc.match(/export function resolveApiBaseUrl[\s\S]*?\n\}/)[0];
+  const compiled = ts.transpileModule(fn.replace(/\(import\.meta as any\)/g, '({})'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const resolve = new Function('exports', compiled + '; return exports.resolveApiBaseUrl;')({});
+  assert.equal(resolve('https://example.test/', true), 'https://example.test/api');
+  assert.equal(resolve('https://example.test/api', true), 'https://example.test/api');
+  assert.equal(resolve('', true), '/api');
+  assert.equal(resolve('', false), '/api');
 });
 
 test('frontend evaluateAdminPassword enforces password strength rules accurately', () => {
@@ -158,7 +137,7 @@ test('frontend evaluateAdminPassword enforces password strength rules accurately
   assert.equal(strong.label, 'Strong');
 });
 
-test('Student Login accepts backend Owner identity without exposing an Owner portal', () => {
+test('each role has its own portal', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
   const staffPortalSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/StaffPortalPage.tsx'), 'utf8');
   const roleLoginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/RoleLoginPage.tsx'), 'utf8');
@@ -169,7 +148,7 @@ test('Student Login accepts backend Owner identity without exposing an Owner por
   assert.match(loginSrc, /to="\/staff"/);
   assert.match(loginSrc, /to="\/verify-certificate"/);
   assert.doesNotMatch(loginSrc, /Staff &amp; Management Login|Owner Login|role="(?:tutor|judge|admin|superadmin|owner)"/);
-  assert.doesNotMatch(staffPortalSrc, /Owner Login|owner\/login/i);
+  assert.match(staffPortalSrc, /STAFF_PORTALS/);
   assert.match(roleLoginSrc, /<PortalLoginForm/);
   assert.match(roleLoginSrc, /role=\{role\}/);
   assert.match(roleLoginSrc, /This page only accepts/);
@@ -177,7 +156,7 @@ test('Student Login accepts backend Owner identity without exposing an Owner por
   for (const route of ['/staff', '/tutor/login', '/judge/login', '/admin/login', '/superadmin/login']) {
     assert.ok(appSrc.includes(`path="${route}"`), `Expected a route for ${route}`);
   }
-  assert.match(appSrc, /path="\/owner\/login" element=\{<Navigate to="\/login"/);
+  assert.match(appSrc, /path="\/owner\/login" element=\{<RoleLoginPage role="owner"/);
   assert.equal(loginSrc.toLowerCase().includes('amanpixel01'), false);
 
   const ts = require('typescript');
@@ -189,9 +168,9 @@ test('Student Login accepts backend Owner identity without exposing an Owner por
   for (const role of ['student', 'tutor', 'judge', 'admin', 'superadmin', 'owner']) {
     assert.equal(portalAuth.getPortalRoleRejection(role, role), null, `Expected ${role} login to accept its own role`);
     assert.equal(portalAuth.getPortalHomePath(role), `/${role}`);
-    assert.equal(portalAuth.getPortalLoginPath(role), role === 'student' || role === 'owner' ? '/login' : `/${role}/login`);
+    assert.equal(portalAuth.getPortalLoginPath(role), role === 'student' ? '/login' : `/${role}/login`);
     for (const otherRole of ['student', 'tutor', 'judge', 'admin', 'superadmin', 'owner']) {
-      const accepted = otherRole === role || (role === 'student' && otherRole === 'owner');
+      const accepted = otherRole === role;
       assert.equal(
         portalAuth.getPortalRoleRejection(role, otherRole) === null,
         accepted,

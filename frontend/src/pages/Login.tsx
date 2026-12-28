@@ -34,7 +34,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submittedUsername, setSubmittedUsername] = useState<string | null>(null);
+  const [registration, setRegistration] = useState<{ username: string; password?: string } | null>(null);
 
   const updateField = (field: keyof typeof formData, value: string) => {
     setFormData(current => ({ ...current, [field]: value }));
@@ -79,7 +79,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     setLoading(true);
     try {
       const resReg = await api.post('/auth/register', formData);
-      setSubmittedUsername(resReg.data?.username || '');
+      setRegistration({ username: resReg.data?.username || '', password: resReg.data?.temporary_password });
       toast.success('Registration successful. Please log in using your initial password.');
     } catch (err: any) {
       const apiFieldErrors = err.response?.data?.fieldErrors;
@@ -93,7 +93,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     }
   };
 
-  if (submittedUsername !== null) {
+  if (registration !== null) {
     return (
       <div className="space-y-4 text-center">
         <div className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
@@ -103,17 +103,22 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
         <p className="text-sm text-gray-600">
           Your registration request has been submitted for admin or tutor approval. Once approved, please log in using your initial password — you will be asked to set a new password on first sign-in.
         </p>
-        {submittedUsername && (
+        {registration.username && (
           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-sm">
             <div className="flex justify-between gap-2">
               <span className="text-gray-600">Assigned Username:</span>
-              <code className="font-mono font-bold text-gray-900 break-all">{submittedUsername}</code>
+              <code className="font-mono font-bold text-gray-900 break-all">{registration.username}</code>
             </div>
+            {registration.password && <div className="mt-2">
+              <p className="text-gray-600">Temporary password</p>
+              <code className="font-mono font-bold text-gray-900 break-all">{registration.password}</code>
+              <p className="mt-2 text-xs">Save these details now. The password is shown only once.</p>
+            </div>}
           </div>
         )}
         <button
           type="button"
-          onClick={() => { setSubmittedUsername(null); onBackToLogin(); }}
+          onClick={() => { setRegistration(null); onBackToLogin(); }}
           className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
         >
           Back to Login

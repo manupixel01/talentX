@@ -13,6 +13,7 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { StudentPhotoEditor } from '../../components/StudentPhotoEditor';
+import { TemporaryCredentialDialog } from '../../components/TemporaryCredentialDialog';
 
 const ACTIVE_STATUSES = ['registered', 'confirmed', 'pending_group', 'withdrawal_pending'];
 const CANCELLED_STATUSES = ['withdrawn', 'cancelled'];
@@ -90,6 +91,7 @@ export function StudentDetail() {
   const [showEdit, setShowEdit] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
   const { data: student, isLoading, isError, refetch } = useQuery({
     queryKey: ['student', id],
@@ -103,9 +105,9 @@ export function StudentDetail() {
 
   const resetPasswordMut = useMutation({
     mutationFn: () => api.post(`/students/${id}/reset-password`),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setConfirmReset(false);
-      toast.success('Password reset successfully. Student must change it on next sign-in.');
+      setTemporaryPassword(res.data.temporary_password);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
   });
@@ -261,6 +263,7 @@ export function StudentDetail() {
 
       {showEdit && <EditStudentModal student={student} onClose={() => setShowEdit(false)} />}
 
+      {temporaryPassword && <TemporaryCredentialDialog username="" password={temporaryPassword} onClose={() => setTemporaryPassword(null)} />}
       <ConfirmDialog
         isOpen={confirmReset}
         onClose={() => setConfirmReset(false)}

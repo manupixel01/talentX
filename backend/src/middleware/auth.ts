@@ -19,10 +19,18 @@ export interface AuthRequest extends Request {
 
 export async function authenticateToken(req: any, res: Response, next: NextFunction) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const token = typeof authHeader === 'string' ? /^Bearer ([^\s]+)$/i.exec(authHeader)?.[1] : undefined;
   if (!token) return res.status(401).json({ error: 'No token provided' });
+  let decoded: any;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    if (!decoded || !Number.isInteger(decoded.id) || typeof decoded.jti !== 'string') {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+  } catch {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+  try {
     const [session, user, tutor, judge] = await Promise.all([
       prisma.session.findFirst({
         where: { id: String(decoded.jti), expires_at: { gt: BigInt(Date.now()) } },
@@ -47,7 +55,8 @@ export async function authenticateToken(req: any, res: Response, next: NextFunct
       session.user_id !== decoded.id ||
       !user?.is_active ||
       (user.role === 'student' && user.approval_status !== 'approved') ||
-      (user.role === 'judge' && judge && !judge.is_active)
+      (user.role === 'judge' && (!judge || !judge.is_active)) ||
+      (user.role === 'tutor' && !tutor)
     ) {
       return res.status(401).json({ error: 'Session expired or account disabled' });
     }
@@ -56,7 +65,8 @@ export async function authenticateToken(req: any, res: Response, next: NextFunct
       ...decoded,
       ...user,
       is_active: user.is_active ? 1 : 0,
-      role: tutor ? 'tutor' : user.role,
+      // Older tutor accounts were stored as admins before migration 0010.
+      role: user.role === 'admin' && tutor ? 'tutor' : user.role,
       departmentCode: tutor?.department_code,
       departmentName: tutor?.department_name,
       mustChangePassword: Boolean(user.must_change_password),
@@ -72,8 +82,8 @@ export async function authenticateToken(req: any, res: Response, next: NextFunct
       });
     }
     next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
+  } catch (error) {
+    return next(error);
   }
 }
 

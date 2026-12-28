@@ -92,13 +92,17 @@ test('security and complete competition workflow', async () => {
 
   const stuReset = await request(`/students/${studentResetTarget.rows[0].id}/reset-password`, 'POST', {}, admin);
   assert.equal(stuReset.status, 200);
-  assert.deepEqual(stuReset.data, { success: true });
-  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: '123' });
+  assert.equal(stuReset.data.success, true);
+  assert.ok(stuReset.data.temporary_password);
+  const fixtureStudent = (await pool.query("SELECT id FROM students WHERE user_id=(SELECT id FROM users WHERE username='student001')")).rows[0];
+  const fixtureReset = await request(`/students/${fixtureStudent.id}/reset-password`, 'POST', {}, admin);
+  assert.equal(fixtureReset.status, 200);
+  const stuFirst = await request('/auth/login', 'POST', { username: 'student001', password: fixtureReset.data.temporary_password });
   assert.equal(stuFirst.status, 200);
   assert.equal(stuFirst.data.user.mustChangePassword, 1);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 403);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: '123',
+    currentPassword: fixtureReset.data.temporary_password,
     newPassword: 'StudentFirst@1234',
   }, stuFirst.data.token)).status, 200);
   assert.equal((await request('/events', 'GET', undefined, stuFirst.data.token)).status, 200);
@@ -109,8 +113,8 @@ test('security and complete competition workflow', async () => {
   });
   assert.equal(reg.status, 201);
   assert.match(reg.data.message, /approval/i);
-  assert.equal(reg.data.temporary_password, undefined);
-  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: '123' })).status, 403);
+  assert.ok(reg.data.temporary_password);
+  assert.equal((await request('/auth/login', 'POST', { username: reg.data.username, password: reg.data.temporary_password })).status, 403);
 
   const { rows: pendingRows } = await pool.query('SELECT id, is_active, approval_status FROM users WHERE username = $1', [reg.data.username]);
   const pending = pendingRows[0];
@@ -118,10 +122,10 @@ test('security and complete competition workflow', async () => {
   assert.equal(pending.is_active, false);
   assert.equal((await request('/auth/student-approval-requests', 'GET', undefined, admin)).status, 200);
   assert.equal((await request('/auth/student-approval-requests/' + pending.id, 'PUT', { status: 'approved' }, admin)).status, 200);
-  const approvedToken = await login(reg.data.username, '123');
+  const approvedToken = await login(reg.data.username, reg.data.temporary_password);
   assert.ok(approvedToken);
   assert.equal((await request('/auth/change-password', 'POST', {
-    currentPassword: '123',
+    currentPassword: reg.data.temporary_password,
     newPassword: 'ApprovedStu@1234',
   }, approvedToken)).status, 200);
 
@@ -138,7 +142,7 @@ test('security and complete competition workflow', async () => {
   assert.equal((await request(approvalPath, 'PUT', { status: 'approved' }, admin)).status, 409);
   const history = await request('/auth/student-approval-requests/history?status=rejected&search=TEST124', 'GET', undefined, admin);
   assert.equal(history.data.data[0].rejection_reason, 'PRN needs correction');
-  const rejectedLogin = await request('/auth/login', 'POST', { username: rejectedReg.data.username, password: '123' });
+  const rejectedLogin = await request('/auth/login', 'POST', { username: rejectedReg.data.username, password: rejectedReg.data.temporary_password });
   assert.equal(rejectedLogin.status, 403);
   assert.match(rejectedLogin.data.error, /PRN needs correction/);
   const notice = await pool.query("SELECT message FROM notifications WHERE user_id=$1 AND type='student_rejected'", [rejectedUser]);
