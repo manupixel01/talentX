@@ -277,7 +277,7 @@ test('admin/superadmin password reset preserves assignments, invalidates old ses
   const authMissingRes = await request(`/auth/admin-reset-password/${judgeUserId}`, {
     method: 'POST',
     token: admin.token,
-    body: {},
+    body: { password: 'TutorInit@2026' },
   });
   assert.equal(authMissingRes.status, 400);
   const resetPw3 = 'student1';
@@ -314,26 +314,26 @@ test('unauthorized users (judge, tutor, student, unauthenticated) cannot access 
     body: { name: 'Unauth Test Tutor', username: 'unauth_pw_tutor', department_code: 'CHE', password: 'TutorInit@2026' },
   });
   assert.equal(tutorRes.status, 201);
-  const tutorTemp = await login('unauth_pw_tutor', tutorRes.data.temporary_password);
+  const tutorTemp = await login('unauth_pw_tutor', 'TutorInit@2026');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: tutorTemp.token,
-    body: { currentPassword: tutorRes.data.temporary_password, newPassword: 'TutorFinal@2026' },
+    body: { currentPassword: 'TutorInit@2026', newPassword: 'TutorFinal@2026' },
   })).status, 200);
   const tutorAuth = await login('unauth_pw_tutor', 'TutorFinal@2026');
 
   const stuRes = await request('/students', {
     method: 'POST',
     token: tutorAuth.token,
-    body: { name: 'Unauth Test Student', prn: 'UNAUTHJ01', admission_number: 'UNAUTHJ01', class_course: 'CHE', semester: 1 },
+    body: { password: 'TutorInit@2026', name: 'Unauth Test Student', prn: 'UNAUTHJ01', admission_number: 'UNAUTHJ01', class_course: 'CHE', semester: 1 },
   });
   assert.equal(stuRes.status, 201);
-  assert.ok(stuRes.data.temporary_password);
-  const stuTemp = await login('UNAUTHJ01', stuRes.data.temporary_password);
+  assert.equal(stuRes.data.temporary_password, undefined);
+  const stuTemp = await login('UNAUTHJ01', 'TutorInit@2026');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: stuTemp.token,
-    body: { currentPassword: stuRes.data.temporary_password, newPassword: 'StudentFinal@2026' },
+    body: { currentPassword: 'TutorInit@2026', newPassword: 'StudentFinal@2026' },
   })).status, 200);
   const stuAuth = await login('UNAUTHJ01', 'StudentFinal@2026');
 

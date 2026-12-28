@@ -29,12 +29,14 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     gender: '',
     date_of_birth: '',
     phone: '',
-    email: ''
+    email: '',
+    password: '',
+    confirmPassword: ''
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [registration, setRegistration] = useState<{ username: string; password?: string } | null>(null);
+  const [registration, setRegistration] = useState<{ username: string } | null>(null);
 
   const updateField = (field: keyof typeof formData, value: string) => {
     setFormData(current => ({ ...current, [field]: value }));
@@ -57,6 +59,8 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     const name = formData.name.trim();
     const prn = formData.prn.trim();
     const phoneDigits = formData.phone.replace(/\D/g, '');
+    if (formData.password.length < 6) errors.password = 'Enter a password of at least 6 characters.';
+    if (formData.password !== formData.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
     if (!name) errors.name = 'Full name is required.';
     else if (name.length < 2 || name.length > 100 || !/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(name)) errors.name = 'Enter a valid full name.';
     if (!prn) errors.prn = 'PRN is required.';
@@ -79,8 +83,8 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
     setLoading(true);
     try {
       const resReg = await api.post('/auth/register', formData);
-      setRegistration({ username: resReg.data?.username || '', password: resReg.data?.temporary_password });
-      toast.success('Registration successful. Please log in using your initial password.');
+      setRegistration({ username: resReg.data?.username || '' });
+      toast.success('Registration successful');
     } catch (err: any) {
       const apiFieldErrors = err.response?.data?.fieldErrors;
       if (apiFieldErrors && typeof apiFieldErrors === 'object') {
@@ -101,7 +105,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
         </div>
         <h3 className="text-xl font-bold text-gray-900">Registration Successful</h3>
         <p className="text-sm text-gray-600">
-          Your registration request has been submitted for admin or tutor approval. Once approved, please log in using your initial password — you will be asked to set a new password on first sign-in.
+          Your registration request has been submitted for admin or tutor approval. Once approved, log in using the password you chose.
         </p>
         {registration.username && (
           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-left text-sm">
@@ -109,11 +113,6 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
               <span className="text-gray-600">Assigned Username:</span>
               <code className="font-mono font-bold text-gray-900 break-all">{registration.username}</code>
             </div>
-            {registration.password && <div className="mt-2">
-              <p className="text-gray-600">Temporary password</p>
-              <code className="font-mono font-bold text-gray-900 break-all">{registration.password}</code>
-              <p className="mt-2 text-xs">Save these details now. The password is shown only once.</p>
-            </div>}
           </div>
         )}
         <button
@@ -264,6 +263,16 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
           {fieldErrors.email && <p role="alert" className="mt-1 text-xs text-red-600">{fieldErrors.email}</p>}
         </div>
       </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div><label htmlFor="reg-password" className="form-label">Password *</label>
+          <input id="reg-password" type="password" autoComplete="new-password" className={fieldClass('password')} required minLength={6} value={formData.password} onChange={e => updateField('password', e.target.value)} />
+          {fieldErrors.password && <p role="alert" className="text-xs text-red-600">{fieldErrors.password}</p>}
+        </div>
+        <div><label htmlFor="reg-confirmPassword" className="form-label">Confirm password *</label>
+          <input id="reg-confirmPassword" type="password" autoComplete="new-password" className={fieldClass('confirmPassword')} required value={formData.confirmPassword} onChange={e => updateField('confirmPassword', e.target.value)} />
+          {fieldErrors.confirmPassword && <p role="alert" className="text-xs text-red-600">{fieldErrors.confirmPassword}</p>}
+        </div>
+      </div>
       <button
         type="submit"
         disabled={loading}
@@ -272,7 +281,7 @@ function RegisterForm({ onBackToLogin }: { onBackToLogin: () => void }) {
         {loading ? <><Loader size={16} className="animate-spin" /> Registering…</> : 'Create Account'}
       </button>
       <p className="text-xs text-center text-gray-500 mt-4">
-        Your unique username and chest number will be assigned automatically. First-time students will be asked to change their initial password upon login.
+        Your unique username and chest number will be assigned automatically. Use the password you chose to sign in after approval.
       </p>
     </form>
   );
@@ -394,7 +403,7 @@ export default function Login() {
                   <div className="mt-5 flex gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50 p-3.5">
                     <Info size={16} className="mt-0.5 shrink-0 text-emerald-700" />
                     <p className="text-xs leading-relaxed text-emerald-900">
-                      On your first sign-in, you will be asked to set a personal password.
+                      Use the password you choose here to sign in after approval.
                     </p>
                   </div>
                 </>

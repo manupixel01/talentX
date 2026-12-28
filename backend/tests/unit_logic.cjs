@@ -183,7 +183,7 @@ test('each role has its own portal', () => {
   assert.equal(portalAuth.getPortalLoginPath('toString'), '/login');
 });
 
-test('student registration requires and validates every visible field and shows the first-login password tip', () => {
+test('student registration requires and validates every visible field and requires a chosen password', () => {
   const loginSrc = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/Login.tsx'), 'utf8');
   const registerFormSrc = loginSrc.slice(loginSrc.indexOf('function RegisterForm'), loginSrc.indexOf('/* ─── Main Login page'));
   for (const [field, label] of [
@@ -202,6 +202,6 @@ test('student registration requires and validates every visible field and shows 
     assert.ok(registerFormSrc.includes(`fieldErrors.${field}`), `Missing field-specific validation for ${field}`);
   }
   assert.match(registerFormSrc, /focusFirstInvalidField/);
-  assert.ok(loginSrc.includes('On your first sign-in, you will be asked to set a personal password.'));
+  assert.ok(registerFormSrc.includes('fieldErrors.confirmPassword'));
   assert.doesNotMatch(loginSrc, /default password is\s+123/i);
 });

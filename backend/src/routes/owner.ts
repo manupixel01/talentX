@@ -101,7 +101,7 @@ router.post('/privileged-users', async (req: any, res: any) => {
           email: emailCheck.value,
           password_hash: hash,
           role,
-          must_change_password: pwCheck.isTemporary,
+          must_change_password: false,
         },
       });
       const created = await tx.admin.create({
@@ -117,7 +117,7 @@ router.post('/privileged-users', async (req: any, res: any) => {
         'OWNER_CREATE_USER',
         'users',
         String(user.id),
-        `Owner created ${role} account ${usernameCheck.value} (${pwCheck.isTemporary ? 'temporary' : 'custom'} password)`,
+        `Owner created ${role} account ${usernameCheck.value} (custom password)`,
         tx
       );
       return { ok: true as const, id: created.id, userId: user.id };
@@ -132,9 +132,7 @@ router.post('/privileged-users', async (req: any, res: any) => {
       id: outcome.id,
       user_id: outcome.userId,
       role,
-      must_change_password: pwCheck.isTemporary,
-      ...(pwCheck.isTemporary ? { temporary_password: pwCheck.plainPassword } : {}),
-    });
+      must_change_password: false,    });
   } catch (e: any) {
     if (isUniqueViolation(e)) return res.status(409).json({ error: 'Username or email already exists' });
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
@@ -314,7 +312,7 @@ router.post('/privileged-users/:id/reset-password', async (req: any, res) => {
         where: { id: admin.user_id },
         data: {
           password_hash: hash,
-          must_change_password: pwCheck.isTemporary,
+          must_change_password: false,
           failed_login_attempts: 0,
           locked_until: null,
         },
@@ -325,19 +323,15 @@ router.post('/privileged-users/:id/reset-password', async (req: any, res) => {
         'OWNER_RESET_PASSWORD',
         'users',
         String(admin.user_id),
-        `Owner reset password for ${admin.user.role} ${admin.user.username} (${pwCheck.isTemporary ? 'temporary' : 'custom'})`,
+        `Owner reset password for ${admin.user.role} ${admin.user.username} (custom)`,
         tx
       );
     });
 
     res.json({
       success: true,
-      must_change_password: pwCheck.isTemporary,
-      message: pwCheck.isTemporary
-        ? 'Temporary password generated and existing sessions invalidated'
-        : 'Password updated and existing sessions invalidated',
-      ...(pwCheck.isTemporary ? { temporary_password: pwCheck.plainPassword } : {}),
-    });
+      must_change_password: false,
+      message: 'Password updated and existing sessions invalidated',    });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }

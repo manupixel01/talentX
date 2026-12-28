@@ -181,10 +181,10 @@ test('department team caps, one active team per department/sport, and division-s
 
   const girlsTrackRelay = await createEvent('4x100m Relay', 'Track & Field Girls', 4);
   assert.equal(girlsTrackRelay.status, 201);
-  const tutor = await request('/tutors', { method: 'POST', token: admin, body: { name: 'Sports Rules Tutor', username: 'sr_tutor', department_code: 'CHE' } });
+  const tutor = await request('/tutors', { method: 'POST', token: admin, body: { password: 'TestPassword@2026', name: 'Sports Rules Tutor', username: 'sr_tutor', department_code: 'CHE' } });
   assert.equal(tutor.status, 201, JSON.stringify(tutor.data));
-  const tutorToken = await login('sr_tutor', tutor.data.temporary_password);
-  await request('/auth/change-password', { method: 'POST', token: tutorToken, body: { currentPassword: tutor.data.temporary_password, newPassword: 'SportsTutor@1234' } });
+  const tutorToken = await login('sr_tutor', 'TestPassword@2026');
+  await request('/auth/change-password', { method: 'POST', token: tutorToken, body: { currentPassword: 'TestPassword@2026', newPassword: 'SportsTutor@1234' } });
   const wrongGenderRelay = await request(`/relay/events/${girlsTrackRelay.data.id}/teams`, {
     method: 'POST', token: tutorToken, body: { studentIds: [roster[1].id, roster[2].id, roster[3].id, roster[4].id] },
   });
@@ -260,7 +260,7 @@ test('track divisions are counted consistently and deactivated events no longer 
 
   const student = await request('/students', {
     method: 'POST', token,
-    body: { name: 'Division Rankings Student', prn: 'SRRANK01', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Division Rankings Student', prn: 'SRRANK01', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   assert.equal(student.status, 201, JSON.stringify(student.data));
   await prisma.result.createMany({

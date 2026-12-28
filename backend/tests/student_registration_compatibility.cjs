@@ -43,11 +43,11 @@ test('students can register and receive approval before migration 0009', async (
     phone: '+15551234567',
     email: 'fixture@example.test',
   };
-  const reg = await request('/auth/register', 'POST', details);
+  const reg = await request('/auth/register', 'POST', { ...details, password: 'TestPassword@2026', confirmPassword: 'TestPassword@2026' });
   assert.equal(reg.status, 201);
-  const signedIn = () => request('/auth/login', 'POST', { username: reg.body.username, password: reg.body.temporary_password });
+  const signedIn = () => request('/auth/login', 'POST', { username: reg.body.username, password: 'TestPassword@2026' });
   assert.equal((await signedIn()).status, 403);
-  assert.equal((await request('/auth/register', 'POST', details)).status, 409);
+  assert.equal((await request('/auth/register', 'POST', { ...details, password: 'TestPassword@2026', confirmPassword: 'TestPassword@2026' })).status, 409);
 
   const endpoint = '/auth/student-approval-requests';
   const pending = await request(endpoint + '/history', 'GET', undefined, token);
@@ -61,9 +61,9 @@ test('students can register and receive approval before migration 0009', async (
   assert.ok(approved.body.data[0].decided_at);
   const student = await signedIn();
   assert.equal(student.status, 200);
-  assert.equal(student.body.user.mustChangePassword, 1);
+  assert.equal(student.body.user.mustChangePassword, 0);
 
-  const rejected = await request('/auth/register', 'POST', {
+  const rejected = await request('/auth/register', 'POST', { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
     ...details,
     prn: 'REG456',
     email: 'rejected@example.test',
@@ -80,10 +80,10 @@ test('students can register and receive approval before migration 0009', async (
   assert.equal(history.status, 200);
   assert.equal(history.body.data[0].rejection_reason, reason);
   assert.equal(
-    (await request('/auth/login', 'POST', { username: rejected.body.username, password: rejected.body.temporary_password })).status,
+    (await request('/auth/login', 'POST', { username: rejected.body.username, password: 'TestPassword@2026' })).status,
     403,
   );
 
-  const created = await request('/students', 'POST', { name: 'Staff Created', prn: 'STAFF123' }, token);
+  const created = await request('/students', 'POST', { password: 'TestPassword@2026', name: 'Staff Created', prn: 'STAFF123' }, token);
   assert.equal(created.status, 201);
 });

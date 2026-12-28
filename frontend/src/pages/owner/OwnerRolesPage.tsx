@@ -1,3 +1,4 @@
+import { PasswordResetDialog } from '../../components/PasswordResetDialog';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Eye, EyeOff, KeyRound, Power, ShieldCheck, UserPlus, X } from 'lucide-react';
@@ -22,80 +23,15 @@ interface PrivilegedUser {
   created_at?: string;
 }
 
-function OneTimeTempModal({
-  username,
-  temporaryPassword,
-  title,
-  onClose,
-}: {
-  username: string;
-  temporaryPassword: string;
-  title: string;
-  onClose: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  useDialogA11y(true, onClose);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(temporaryPassword);
-      setCopied(true);
-      toast.success('Temporary password copied');
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('Unable to copy automatically');
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck size={20} className="text-emerald-600 shrink-0" />
-            <h2 className="text-base sm:text-lg font-bold break-words">{title}</h2>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg shrink-0">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
-          <p className="text-sm text-gray-600">
-            Save this temporary password now. It will not be shown again, and the user will be required to change it on first login.
-          </p>
-          <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
-            <div className="text-xs text-gray-500">
-              Username: <span className="font-mono font-semibold text-gray-900">{username}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-sm font-bold text-indigo-700 break-all">{temporaryPassword}</code>
-              <button type="button" onClick={handleCopy} className="btn-secondary btn-sm shrink-0 inline-flex items-center gap-1">
-                {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="p-6 border-t">
-          <button type="button" onClick={onClose} className="btn-primary w-full">Done</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function PrivilegedUserModal({
   existing,
   onClose,
-  onTemporaryCreated,
 }: {
   existing?: PrivilegedUser;
   onClose: () => void;
-  onTemporaryCreated: (info: { username: string; temporaryPassword: string; title: string }) => void;
 }) {
   const queryClient = useQueryClient();
   useDialogA11y(true, onClose);
-  const [passwordMode, setPasswordMode] = useState<'custom' | 'temporary'>('custom');
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [form, setForm] = useState({
@@ -129,10 +65,7 @@ function PrivilegedUserModal({
           role: form.role,
           email: form.email,
           phone: form.phone,
-          passwordMode,
-          ...(passwordMode === 'custom'
-            ? { password: form.password, confirmPassword: form.confirmPassword }
-            : {}),
+          password: form.password, confirmPassword: form.confirmPassword,
         })
       ).data;
     },
@@ -141,13 +74,6 @@ function PrivilegedUserModal({
       queryClient.invalidateQueries({ queryKey: ['admins'] });
       toast.success(existing ? 'Account updated' : 'Account created');
       onClose();
-      if (data?.temporary_password) {
-        onTemporaryCreated({
-          username: form.username.trim(),
-          temporaryPassword: data.temporary_password,
-          title: 'Account Created — Temporary Password',
-        });
-      }
     },
     onError: (err: any) => {
       const msg = err.response?.data?.error || 'Failed to save account';
@@ -163,7 +89,7 @@ function PrivilegedUserModal({
       setFormError('Full name and username are required');
       return;
     }
-    if (!existing && passwordMode === 'custom') {
+    if (!existing) {
       const evalRes = evaluateAdminPassword(form.password);
       if (!evalRes.valid) {
         setFormError(evalRes.error || 'Choose a stronger password');
@@ -223,23 +149,6 @@ function PrivilegedUserModal({
 
           {!existing && (
             <div className="pt-2 border-t space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPasswordMode('custom')}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold border ${passwordMode === 'custom' ? 'bg-indigo-50 border-indigo-500 text-indigo-700' : 'bg-white border-gray-200 text-gray-600'}`}
-                >
-                  Custom Password
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPasswordMode('temporary')}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold border ${passwordMode === 'temporary' ? 'bg-indigo-50 border-indigo-500 text-indigo-700' : 'bg-white border-gray-200 text-gray-600'}`}
-                >
-                  Generate Temporary
-                </button>
-              </div>
-              {passwordMode === 'custom' ? (
                 <div className="space-y-3">
                   <div>
                     <label htmlFor="owner-acct-pw" className="form-label">Password *</label>
@@ -272,11 +181,6 @@ function PrivilegedUserModal({
                     </div>
                   </div>
                 </div>
-              ) : (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                  Generates a one-time temporary password requiring password change on first login.
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -295,7 +199,6 @@ export function OwnerRolesPage() {
   const queryClient = useQueryClient();
   const [modalState, setModalState] = useState<{ open: boolean; edit?: PrivilegedUser }>({ open: false });
   const [confirmDeactivate, setConfirmDeactivate] = useState<PrivilegedUser | null>(null);
-  const [tempCredential, setTempCredential] = useState<{ username: string; temporaryPassword: string; title: string } | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['owner-privileged-users'],
@@ -313,19 +216,11 @@ export function OwnerRolesPage() {
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to update status'),
   });
 
+  const [resetTarget, setResetTarget] = useState<PrivilegedUser | null>(null);
   const resetPwMut = useMutation({
-    mutationFn: async (user: PrivilegedUser) =>
-      (await api.post(`/owner/privileged-users/${user.id}/reset-password`, { passwordMode: 'temporary' })).data,
-    onSuccess: (data, user) => {
-      toast.success(`Temporary password generated for ${user.name}`);
-      if (data?.temporary_password) {
-        setTempCredential({
-          username: user.username,
-          temporaryPassword: data.temporary_password,
-          title: 'Password Reset — Temporary Password',
-        });
-      }
-    },
+    mutationFn: ({ id, password }: { id: number; password: string }) =>
+      api.post(`/owner/privileged-users/${id}/reset-password`, { password, confirmPassword: password }),
+    onSuccess: () => { toast.success('Password updated'); setResetTarget(null); },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to reset password'),
   });
 
@@ -395,7 +290,7 @@ export function OwnerRolesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => resetPwMut.mutate(u)}
+                        onClick={() => setResetTarget(u)}
                         disabled={resetPwMut.isPending}
                         className="btn-sm btn-secondary inline-flex items-center gap-1"
                       >
@@ -438,18 +333,11 @@ export function OwnerRolesPage() {
         <PrivilegedUserModal
           existing={modalState.edit}
           onClose={() => setModalState({ open: false })}
-          onTemporaryCreated={(info) => setTempCredential(info)}
         />
       )}
 
-      {tempCredential && (
-        <OneTimeTempModal
-          username={tempCredential.username}
-          temporaryPassword={tempCredential.temporaryPassword}
-          title={tempCredential.title}
-          onClose={() => setTempCredential(null)}
-        />
-      )}
+      {resetTarget && <PasswordResetDialog name={resetTarget.name} onClose={() => setResetTarget(null)}
+        onReset={password => resetPwMut.mutate({ id: resetTarget.id, password })} pending={resetPwMut.isPending} />}
 
       <ConfirmDialog
         isOpen={Boolean(confirmDeactivate)}

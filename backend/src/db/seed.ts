@@ -1,5 +1,6 @@
+import { defaultAcademicYear } from '../lib/academicYear';
 import { prisma, OFFICIAL_DEPARTMENTS } from './database';
-import { generateTemporaryPassword, hashPasswordSync, validatePasswordStrength } from '../lib/security';
+import { hashPasswordSync, validatePasswordStrength } from '../lib/security';
 
 export async function seed(): Promise<void> {
   console.log('Seeding PostgreSQL database...');
@@ -22,9 +23,7 @@ export async function seed(): Promise<void> {
       throw new Error('INITIAL_SUPERADMIN_NAME must be between 2 and 100 characters');
     }
 
-    const currentYear = new Date().getFullYear();
-    const academicStart = new Date().getMonth() >= 5 ? currentYear : currentYear - 1;
-    const academicYear = (process.env.ACADEMIC_YEAR || `${academicStart}-${academicStart + 1}`).trim();
+    const academicYear = defaultAcademicYear();
     const institutionName = (process.env.INSTITUTION_NAME || 'Institution').trim();
 
     await prisma.$transaction(async (tx) => {
@@ -63,7 +62,7 @@ export async function seed(): Promise<void> {
           username,
           password_hash: hash(password),
           role: 'superadmin',
-          must_change_password: true,
+          must_change_password: false,
         },
       });
       await tx.admin.create({ data: { user_id: user.id, name } });
@@ -108,7 +107,7 @@ export async function seed(): Promise<void> {
     const settings = [
       { key: 'institution_name', value: 'Springfield Academy' },
       { key: 'institution_logo', value: '' },
-      { key: 'academic_year', value: '2026-2027' },
+      { key: 'academic_year', value: defaultAcademicYear() },
       { key: 'first_place_points', value: '5' },
       { key: 'second_place_points', value: '3' },
       { key: 'third_place_points', value: '1' },
@@ -214,7 +213,7 @@ export async function seed(): Promise<void> {
     await createSeedEvents(sportsEvents, cSports.id);
     await createSeedEvents(trackEvents, cTrack.id);
 
-    // Students (unique temporary password per student, forced change on first login)
+    // Students for the development seed
     const studentIds: number[] = [];
     const classes = ['Class 10', 'Class 11', 'Class 12'];
     const divisions = ['A', 'B'];
@@ -222,9 +221,8 @@ export async function seed(): Promise<void> {
 
     for (let i = 1; i <= 15; i++) {
       const num = i.toString().padStart(3, '0');
-      const tempPassword = generateTemporaryPassword();
       const u = await tx.user.create({
-        data: { username: `student${num}`, password_hash: hash(tempPassword), role: 'student', must_change_password: true },
+        data: { username: `student${num}`, password_hash: hash('Student@123'), role: 'student', must_change_password: false },
       });
       const st = await tx.student.create({
         data: {

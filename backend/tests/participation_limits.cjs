@@ -70,15 +70,15 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
     const created = await request('/students', {
       method: 'POST',
       token: admin,
-      body: { name, prn, class_course: 'CHE', semester: 1, gender: 'male' },
+      body: { password: 'TestPassword@2026', name, prn, class_course: 'CHE', semester: 1, gender: 'male' },
     });
     assert.equal(created.status, 201, JSON.stringify(created.data));
-    assert.ok(created.data.temporary_password);
-    const tok = await login(prn, created.data.temporary_password);
+    assert.equal(created.data.temporary_password, undefined);
+    const tok = await login(prn, 'TestPassword@2026');
     const ch = await request('/auth/change-password', {
       method: 'POST',
       token: tok,
-      body: { currentPassword: created.data.temporary_password, newPassword: 'StudentLimit@123' },
+      body: { currentPassword: 'TestPassword@2026', newPassword: 'StudentLimit@123' },
     });
     assert.equal(ch.status, 200, JSON.stringify(ch.data));
     return { id: created.data.id, prn, token: tok };
@@ -147,15 +147,15 @@ test('per-student Arts, Athletics, cancellation, editing, group membership, and 
   const tutorRes = await request('/tutors', {
     method: 'POST',
     token: admin,
-    body: { name: 'Limit Tutor CHE', username: 'tutor_limit_che', department_code: 'CHE' },
+    body: { password: 'TestPassword@2026', name: 'Limit Tutor CHE', username: 'tutor_limit_che', department_code: 'CHE' },
   });
   assert.equal(tutorRes.status, 201);
-  const tutorCheToken = await login('tutor_limit_che', tutorRes.data.temporary_password);
+  const tutorCheToken = await login('tutor_limit_che', 'TestPassword@2026');
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: tutorCheToken,
-      body: { currentPassword: tutorRes.data.temporary_password, newPassword: 'TutorLimit@123' },
+      body: { currentPassword: 'TestPassword@2026', newPassword: 'TutorLimit@123' },
     })).status,
     200
   );

@@ -13,7 +13,7 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { StudentPhotoEditor } from '../../components/StudentPhotoEditor';
-import { TemporaryCredentialDialog } from '../../components/TemporaryCredentialDialog';
+import { PasswordResetDialog } from '../../components/PasswordResetDialog';
 
 const ACTIVE_STATUSES = ['registered', 'confirmed', 'pending_group', 'withdrawal_pending'];
 const CANCELLED_STATUSES = ['withdrawn', 'cancelled'];
@@ -91,7 +91,6 @@ export function StudentDetail() {
   const [showEdit, setShowEdit] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
   const { data: student, isLoading, isError, refetch } = useQuery({
     queryKey: ['student', id],
@@ -104,10 +103,10 @@ export function StudentDetail() {
   });
 
   const resetPasswordMut = useMutation({
-    mutationFn: () => api.post(`/students/${id}/reset-password`),
-    onSuccess: (res) => {
+    mutationFn: (password: string) => api.post(`/students/${id}/reset-password`, { password }),
+    onSuccess: () => {
       setConfirmReset(false);
-      setTemporaryPassword(res.data.temporary_password);
+      toast.success('Password reset successfully');
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
   });
@@ -263,17 +262,8 @@ export function StudentDetail() {
 
       {showEdit && <EditStudentModal student={student} onClose={() => setShowEdit(false)} />}
 
-      {temporaryPassword && <TemporaryCredentialDialog username="" password={temporaryPassword} onClose={() => setTemporaryPassword(null)} />}
-      <ConfirmDialog
-        isOpen={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        onConfirm={() => { if (!resetPasswordMut.isPending) resetPasswordMut.mutate(); }}
-        title="Reset Student Password"
-        message={`Reset the password for ${student.name}? Active sessions will be invalidated and the student must change it on next login.`}
-        confirmLabel="Reset Password"
-        variant="warning"
-        isLoading={resetPasswordMut.isPending}
-      />
+      {confirmReset && <PasswordResetDialog name={student.name} onClose={() => setConfirmReset(false)}
+        onReset={password => resetPasswordMut.mutate(password)} pending={resetPasswordMut.isPending} />}
 
       <ConfirmDialog
         isOpen={confirmDeactivate}

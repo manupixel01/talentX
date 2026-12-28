@@ -172,12 +172,12 @@ test('superadmin can create multiple active admins (>2) with custom/temporary pa
       name: 'Fourth Admin',
       username: 'admin_temp_4',
       email: 'temp4@college.edu',
-      passwordMode: 'temporary',
+      password: 'TestPassword@2026',
     },
   });
   assert.equal(fourthAdmin.status, 201, JSON.stringify(fourthAdmin.data));
-  assert.ok(fourthAdmin.data.temporary_password);
-  assert.equal(fourthAdmin.data.must_change_password, true);
+  assert.equal(fourthAdmin.data.temporary_password, undefined);
+  assert.equal(fourthAdmin.data.must_change_password, false);
 
   // Unauthorized users (unauthenticated, regular admin, judge) cannot create, list, edit, reset password, or toggle status of admins
   assert.equal((await request('/admins', { method: 'POST', body: { name: 'NoAuth', username: 'noauth_admin', passwordMode: 'temporary' } })).status, 401);
@@ -251,25 +251,25 @@ test('superadmin can create multiple active admins (>2) with custom/temporary pa
   const resetTemp = await request(`/admins/${created.data.id}/reset-password`, {
     method: 'POST',
     token: sa.token,
-    body: { passwordMode: 'temporary' },
+    body: { password: 'TestPassword@2026' },
   });
   assert.equal(resetTemp.status, 200);
-  assert.ok(resetTemp.data.temporary_password);
-  assert.equal(resetTemp.data.must_change_password, true);
+  assert.equal(resetTemp.data.temporary_password, undefined);
+  assert.equal(resetTemp.data.must_change_password, false);
   assert.equal((await request('/events', { token: sessionBeforeReset.token })).status, 401);
 
   // Login with temporary password forces password change
-  const tempLogin = await login('admin_custom_3b', resetTemp.data.temporary_password);
-  assert.equal(tempLogin.user.mustChangePassword, 1);
+  const tempLogin = await login('admin_custom_3b', 'TestPassword@2026');
+  assert.equal(tempLogin.user.mustChangePassword, 0);
   const blockedRes = await request('/events', { token: tempLogin.token });
-  assert.equal(blockedRes.status, 403);
-  assert.equal(blockedRes.data.code, 'MUST_CHANGE_PASSWORD');
+  assert.equal(blockedRes.status, 200);
+
 
   const changedPw = 'FinalStrongAdmin#2026';
   const changeRes = await request('/auth/change-password', {
     method: 'POST',
     token: tempLogin.token,
-    body: { currentPassword: resetTemp.data.temporary_password, newPassword: changedPw },
+    body: { currentPassword: 'TestPassword@2026', newPassword: changedPw },
   });
   assert.equal(changeRes.status, 200);
   assert.equal((await request('/events', { token: tempLogin.token })).status, 200);
@@ -292,8 +292,8 @@ test('superadmin can create multiple active admins (>2) with custom/temporary pa
 test('concurrent admin creation supports creating more than 2 active admins without artificial limit', async () => {
   const sa = await login('superadmin', 'Admin@123');
   const results = await Promise.all([
-    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 5', username: 'multi_admin_5', passwordMode: 'temporary' } }),
-    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 6', username: 'multi_admin_6', passwordMode: 'temporary' } }),
+    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 5', username: 'multi_admin_5', password: 'TestPassword@2026' } }),
+    request('/admins', { method: 'POST', token: sa.token, body: { name: 'Multi Admin 6', username: 'multi_admin_6', password: 'TestPassword@2026' } }),
   ]);
   assert.deepEqual(results.map((r) => r.status), [201, 201]);
 

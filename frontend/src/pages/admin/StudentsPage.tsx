@@ -18,7 +18,7 @@ import { ExportMenu } from '../../components/ui/ExportMenu';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useAuthStore } from '../../store/authStore';
 import { formatChestNumber } from '../../lib/utils';
-import { TemporaryCredentialDialog } from '../../components/TemporaryCredentialDialog';
+import { PasswordResetDialog } from '../../components/PasswordResetDialog';
 
 function AddStudentModal({
   onClose,
@@ -29,19 +29,18 @@ function AddStudentModal({
 }) {
   useDialogA11y(true, onClose);
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ name: '', prn: '', admission_number: '', class_course: departmentCode || '', division: '', semester: '1', gender: '', phone: '', email: '' });
-  const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
+  const [form, setForm] = useState({ name: '', prn: '', admission_number: '', class_course: departmentCode || '', division: '', semester: '1', gender: '', phone: '', email: '', password: '' });
 
   const mut = useMutation({
     mutationFn: () => api.post('/students', form),
     onSuccess: (res) => {
-      setCredential({ username: res.data.username, password: res.data.temporary_password });
+      toast.success(`Student created. Username: ${res.data.username}`);
       queryClient.invalidateQueries({ queryKey: ['students'] });
+      onClose();
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to add student')
   });
 
-  if (credential) return <TemporaryCredentialDialog {...credential} onClose={onClose} />;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2.5 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="Add Student" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90dvh] flex flex-col animate-modal-in overflow-hidden">
@@ -78,10 +77,11 @@ function AddStudentModal({
           </div>
           <div><label htmlFor="add-student-phone" className="form-label">Phone</label><input id="add-student-phone" className="form-input" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></div>
           <div><label htmlFor="add-student-email" className="form-label">Email</label><input id="add-student-email" type="email" className="form-input" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+          <div><label htmlFor="add-student-password" className="form-label">Password *</label><input id="add-student-password" type="password" autoComplete="new-password" className="form-input" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></div>
         </div>
         <div className="flex gap-3 px-4 py-3.5 sm:px-6 sm:py-5 border-t shrink-0">
           <button type="button" onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
-          <button type="button" onClick={() => mut.mutate()} disabled={!form.name || !form.prn || !form.class_course || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Creating...' : 'Create Student'}</button>
+          <button type="button" onClick={() => mut.mutate()} disabled={!form.name || !form.prn || !form.class_course || form.password.length < 6 || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Creating...' : 'Create Student'}</button>
         </div>
       </div>
     </div>
@@ -191,6 +191,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
       admission_number: 'ADM101',
       phone: '9876543210',
       email: 'arjun@example.edu',
+      password: '',
     }];
     await exportToExcel(sample, Object.keys(sample[0]).map(k => ({ header: k, key: k })), 'student_import_template');
   };
@@ -314,7 +315,7 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle size={18} />
-                  <span>Import complete: <strong>{importSummary.created}</strong> created, <strong>{importSummary.updated}</strong> updated, <strong>{importSummary.skipped}</strong> skipped. New students must change their initial password on first login.</span>
+                  <span>Import complete: <strong>{importSummary.created}</strong> created, <strong>{importSummary.updated}</strong> updated, <strong>{importSummary.skipped}</strong> skipped.</span>
                 </div>
                 {Array.isArray(importSummary.createdStudents) && importSummary.createdStudents.length > 0 && (
                   <button
@@ -323,7 +324,6 @@ function BulkImportModal({ onClose, departmentCode }: { onClose: () => void; dep
                       { header: 'PRN / Username', key: 'username' },
                       { header: 'Name', key: 'name' },
                       { header: 'Chest Number', key: 'chest_number' },
-                      { header: 'Temporary Password', key: 'temporary_password' },
                     ], 'imported_students')}
                     className="btn-secondary btn-sm shrink-0"
                   >
@@ -370,7 +370,6 @@ export function StudentsPage() {
   const [bulkActive, setBulkActive] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [confirmResetId, setConfirmResetId] = useState<Student | null>(null);
-  const [credential, setCredential] = useState<{ username: string; password: string } | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Student | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
@@ -399,9 +398,9 @@ export function StudentsPage() {
   });
 
   const resetPasswordMut = useMutation({
-    mutationFn: (id: number) => api.post(`/students/${id}/reset-password`),
-    onSuccess: (res) => {
-      setCredential({ username: confirmResetId?.username || '', password: res.data.temporary_password });
+    mutationFn: ({ id, password }: { id: number; password: string }) => api.post(`/students/${id}/reset-password`, { password }),
+    onSuccess: () => {
+      toast.success('Password reset successfully');
       setConfirmResetId(null);
     },
     onError: (err: any) => toast.error(err.response?.data?.error || 'Failed')
@@ -729,17 +728,8 @@ export function StudentsPage() {
         </form>
       </Modal>
 
-      {credential && <TemporaryCredentialDialog {...credential} onClose={() => setCredential(null)} />}
-      <ConfirmDialog
-        isOpen={!!confirmResetId}
-        onClose={() => setConfirmResetId(null)}
-        onConfirm={() => confirmResetId && resetPasswordMut.mutate(confirmResetId.id)}
-        title="Reset Student Password"
-        message={`Generate a temporary password for ${confirmResetId?.name}? Active sessions will be signed out.`}
-        confirmLabel="Reset Password"
-        variant="warning"
-        isLoading={resetPasswordMut.isPending}
-      />
+      {confirmResetId && <PasswordResetDialog name={confirmResetId.name} onClose={() => setConfirmResetId(null)}
+        onReset={password => resetPasswordMut.mutate({ id: confirmResetId.id, password })} pending={resetPasswordMut.isPending} />}
 
       <ConfirmDialog
         isOpen={!!confirmDeactivate}

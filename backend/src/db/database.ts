@@ -1,3 +1,4 @@
+import { defaultAcademicYear } from '../lib/academicYear';
 import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
@@ -187,7 +188,7 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
           password_hash: passwordHash,
           role: 'owner',
           is_active: true,
-          must_change_password: true,
+          must_change_password: false,
           approval_status: 'approved',
         },
       });
@@ -199,7 +200,7 @@ export async function ensureOwnerAccount(): Promise<EnsureOwnerResult> {
       });
     });
     console.info(
-      `[OWNER BOOTSTRAP] Provisioned initial owner account "${OWNER_USERNAME}" (must change password on first login).`
+      `[OWNER BOOTSTRAP] Provisioned initial owner account "${OWNER_USERNAME}".`
     );
     return { status: 'created' };
   } catch (err: any) {
@@ -263,7 +264,7 @@ export function initDB(): Promise<void> {
       { key: 'team_max_members_by_sport', value: JSON.stringify(DEFAULT_TEAM_MAX_MEMBERS_BY_SPORT) },
       { key: 'allow_team_leave', value: 'true' },
       { key: 'supported_sports', value: JSON.stringify(DEFAULT_TEAM_SPORTS) },
-      { key: 'academic_year', value: '2026-2027' },
+      { key: 'academic_year', value: defaultAcademicYear() },
     ];
 
     const existingSettings = await prisma.systemSetting.findMany({

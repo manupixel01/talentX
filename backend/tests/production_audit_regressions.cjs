@@ -56,14 +56,14 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
   const tCheCreate = await request('/tutors', {
     method: 'POST',
     token: admin.token,
-    body: { name: 'Audit CHE Tutor', username: 'audit_tutor_che', department_code: 'CHE' },
+    body: { password: 'TestPassword@2026', name: 'Audit CHE Tutor', username: 'audit_tutor_che', department_code: 'CHE' },
   });
   assert.equal(tCheCreate.status, 201, JSON.stringify(tCheCreate.data));
-  const tCheTemp = await login('audit_tutor_che', tCheCreate.data.temporary_password);
+  const tCheTemp = await login('audit_tutor_che', 'TestPassword@2026');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: tCheTemp.token,
-    body: { currentPassword: tCheCreate.data.temporary_password, newPassword: 'TutorChe@Password123' },
+    body: { currentPassword: 'TestPassword@2026', newPassword: 'TutorChe@Password123' },
   })).status, 200);
   const tutorChe = await login('audit_tutor_che', 'TutorChe@Password123');
 
@@ -116,7 +116,7 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
     const cr = await request('/students', {
       method: 'POST',
       token: tutorChe.token,
-      body: {
+      body: { password: 'TestPassword@2026',
         name: `Relay Runner ${i}`,
         prn: `AUDPRN${i}`,
         admission_number: `AUDADM${i}`,
@@ -128,7 +128,7 @@ test('judge-only relay scoring, deactivated judge score exclusion on finalize, a
     });
     assert.equal(cr.status, 201, JSON.stringify(cr.data));
     studentIds.push(cr.data.id);
-    if (i === 1) firstStudentCreds = { username: `AUDPRN${i}`, password: cr.data.temporary_password };
+    if (i === 1) firstStudentCreds = { username: `AUDPRN${i}`, password: 'TestPassword@2026' };
   }
 
   // Tutor adds relay team of 4 from CHE
@@ -277,14 +277,14 @@ test('category partial update preserves description, blank username rejected, an
   const stuCreate = await request('/students', {
     method: 'POST',
     token: admin.token,
-    body: { name: 'Bad Param Test Student', prn: 'AUDPARAM1', class_course: 'CHE', semester: 1, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Bad Param Test Student', prn: 'AUDPARAM1', class_course: 'CHE', semester: 1, gender: 'male' },
   });
   assert.equal(stuCreate.status, 201);
-  const stuTemp = await login('AUDPARAM1', stuCreate.data.temporary_password);
+  const stuTemp = await login('AUDPARAM1', 'TestPassword@2026');
   assert.equal((await request('/auth/change-password', {
     method: 'POST',
     token: stuTemp.token,
-    body: { currentPassword: stuCreate.data.temporary_password, newPassword: 'AuditStu@Password123' },
+    body: { currentPassword: 'TestPassword@2026', newPassword: 'AuditStu@Password123' },
   })).status, 200);
   const stu = await login('AUDPARAM1', 'AuditStu@Password123');
 

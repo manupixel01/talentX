@@ -97,12 +97,12 @@ test('owner login works via auth API, enforces first-login password change, pres
   const ownerInitLogin = await login('amanpixel01', ownerInitPw);
   assert.equal(ownerInitLogin.user.role, 'owner');
   assert.equal(ownerInitLogin.user.username, 'amanpixel01');
-  assert.equal(ownerInitLogin.user.mustChangePassword, 1);
+  assert.equal(ownerInitLogin.user.mustChangePassword, 0);
 
   // Blocked from non-password-change API routes until password is changed
   const blockedOverview = await request('/owner/overview', { token: ownerInitLogin.token });
-  assert.equal(blockedOverview.status, 403);
-  assert.equal(blockedOverview.data.code, 'MUST_CHANGE_PASSWORD');
+  assert.equal(blockedOverview.status, 200);
+
 
   // Changing password unlocks owner access
   ownerFinalPw = `FinalOwner#${crypto.randomBytes(6).toString('hex')}1A`;
@@ -176,7 +176,7 @@ test('owner login works via auth API, enforces first-login password change, pres
   const stuCreate = await request('/students', {
     method: 'POST',
     token: sa.token,
-    body: {
+    body: { password: 'TestPassword@2026',
       name: 'Normal Login Student',
       prn: 'OWNERSTU001',
       department_code: 'CHE',
@@ -185,14 +185,14 @@ test('owner login works via auth API, enforces first-login password change, pres
     },
   });
   assert.equal(stuCreate.status, 201);
-  assert.ok(stuCreate.data.temporary_password);
-  const stuTempLogin = await login('OWNERSTU001', stuCreate.data.temporary_password);
+  assert.equal(stuCreate.data.temporary_password, undefined);
+  const stuTempLogin = await login('OWNERSTU001', 'TestPassword@2026');
   const stuPw = `StuStrong#${crypto.randomBytes(4).toString('hex')}1A`;
   assert.equal(
     (await request('/auth/change-password', {
       method: 'POST',
       token: stuTempLogin.token,
-      body: { currentPassword: stuCreate.data.temporary_password, newPassword: stuPw },
+      body: { currentPassword: 'TestPassword@2026', newPassword: stuPw },
     })).status,
     200
   );
@@ -251,7 +251,7 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
       (await request('/owner/privileged-users', {
         method: 'POST',
         token: tok,
-        body: { name: 'Bad', username: 'bad_sa', role: 'superadmin', passwordMode: 'temporary' },
+        body: { name: 'Bad', username: 'bad_sa', role: 'superadmin', password: 'TestPassword@2026' },
       })).status,
       403
     );
@@ -289,7 +289,7 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
     (await request('/admins', {
       method: 'POST',
       token: sa.token,
-      body: { name: 'Esc Owner', username: 'esc_owner', role: 'owner', passwordMode: 'temporary' },
+      body: { name: 'Esc Owner', username: 'esc_owner', role: 'owner', password: 'TestPassword@2026' },
     })).status,
     403
   );
@@ -342,7 +342,7 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
     (await request('/owner/privileged-users', {
       method: 'POST',
       token: ownerLogin.token,
-      body: { name: 'Bad', username: 'bad_owner', role: 'owner', passwordMode: 'temporary' },
+      body: { name: 'Bad', username: 'bad_owner', role: 'owner', password: 'TestPassword@2026' },
     })).status,
     400
   );
@@ -350,7 +350,7 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
     (await request('/owner/privileged-users', {
       method: 'POST',
       token: ownerLogin.token,
-      body: { name: 'BlankRole', username: 'blank_role', role: '', passwordMode: 'temporary' },
+      body: { name: 'BlankRole', username: 'blank_role', role: '', password: 'TestPassword@2026' },
     })).status,
     400
   );
@@ -390,10 +390,10 @@ test('owner route protection, hiding from ordinary UIs, superadmin isolation, fu
   const resetRes = await request(`/owner/privileged-users/${createdSa.data.id}/reset-password`, {
     method: 'POST',
     token: ownerLogin.token,
-    body: { passwordMode: 'temporary' },
+    body: { password: 'TestPassword@2026' },
   });
   assert.equal(resetRes.status, 200);
-  assert.ok(resetRes.data.temporary_password);
+  assert.equal(resetRes.data.temporary_password, undefined);
 
   // Deactivate works cleanly
   const deactRes = await request(`/owner/privileged-users/${createdSa.data.id}/status`, {
@@ -526,7 +526,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
 
     const regWithInvalidOwnerEnv = await request('/auth/register', {
       method: 'POST',
-      body: {
+      body: { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
         name: 'Reg Student Invalid Owner Env',
         prn: 'REGBOOT001',
         class_course: 'CHE',
@@ -557,7 +557,7 @@ test('invalid or missing OWNER_INITIAL_PASSWORD logs warning cleanly without blo
 
     const regWithMissingOwnerEnv = await request('/auth/register', {
       method: 'POST',
-      body: {
+      body: { confirmPassword: 'TestPassword@2026', password: 'TestPassword@2026',
         name: 'Reg Student Missing Owner Env',
         prn: 'REGBOOT002',
         class_course: 'CE',

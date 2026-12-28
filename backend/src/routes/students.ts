@@ -8,7 +8,7 @@ import { authenticateToken, requireStudentManager, requireStudent } from '../mid
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, formatChestNumber, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
 import { invalidateCachePrefix } from '../lib/cache';
-import { generateTemporaryPassword, hashPassword } from '../lib/security';
+import { hashPassword, validatePasswordStrength } from '../lib/security';
 import {
   deleteStudentPhoto,
   isManagedStudentPhoto,
@@ -598,8 +598,10 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       return res.status(409).json({ error: `Duplicate PRN: "${cleanPrn}" is already assigned to another student` });
     }
 
-    const temporaryPassword = generateTemporaryPassword();
-    const hash = await hashPassword(temporaryPassword);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const passwordError = validatePasswordStrength(password);
+    if (passwordError) return res.status(400).json({ error: passwordError });
+    const hash = await hashPassword(password);
     const year = new Date().getFullYear();
 
     const created = await prisma.$transaction(async (tx) => {
@@ -610,7 +612,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
       const tempUsername = `__stu_${randomUUID()}`;
       const uRes = await tx.user.create({
         select: { id: true },
-        data: { username: tempUsername, password_hash: hash, role: 'student', must_change_password: true },
+        data: { username: tempUsername, password_hash: hash, role: 'student', must_change_password: false },
       });
 
       const seq = String(uRes.id).padStart(3, '0');
@@ -649,7 +651,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
     });
 
     invalidateCachePrefix('points:');
-    res.status(201).json({ success: true, ...created, temporary_password: temporaryPassword });
+    res.status(201).json({ success: true, ...created });
   } catch (e: any) {
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
@@ -910,14 +912,16 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
     if (req.user.role === 'tutor' && student.department_code !== req.user.departmentCode) {
       return res.status(403).json({ error: 'You can only manage students in your assigned department' });
     }
-    const temporaryPassword = generateTemporaryPassword();
-    const hash = await hashPassword(temporaryPassword);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const passwordError = validatePasswordStrength(password);
+    if (passwordError) return res.status(400).json({ error: passwordError });
+    const hash = await hashPassword(password);
     await prisma.$transaction([
       prisma.user.update({
         where: { id: student.user_id },
         data: {
           password_hash: hash,
-          must_change_password: true,
+          must_change_password: false,
           failed_login_attempts: 0,
           locked_until: null,
         },
@@ -925,7 +929,7 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
       prisma.session.deleteMany({ where: { user_id: student.user_id } }),
     ]);
     await logAction(req.user.id, 'UPDATE', 'users', student.user_id.toString(), 'Reset student password');
-    res.json({ success: true, temporary_password: temporaryPassword });
+    res.json({ success: true });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
@@ -1016,6 +1020,10 @@ async function validateImportRows(rawRows: any[], user: any): Promise<ValidatedI
     }
 
     const existing = prn ? existingByPrn.get(prn.toLowerCase()) || null : null;
+    if (!existing) {
+      const passwordError = validatePasswordStrength(typeof raw?.password === 'string' ? raw.password : '');
+      if (passwordError) reasons.push(passwordError);
+    }
     if (existing && user.role === 'tutor' && existing.department_code !== user.departmentCode) {
       reasons.push(`Existing PRN belongs to ${existing.department_code}, outside your department`);
     }
@@ -1078,16 +1086,15 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
     const year = new Date().getFullYear();
 
     const newRows = validated.filter((r) => r.status === 'valid_new');
-    const credentials = new Map<number, { password: string; hash: string }>();
+    const credentials = new Map<number, string>();
     for (let i = 0; i < newRows.length; i += 4) {
       await Promise.all(newRows.slice(i, i + 4).map(async (row) => {
-        const password = generateTemporaryPassword();
-        credentials.set(row.rowNumber, { password, hash: await hashPassword(password) });
+        credentials.set(row.rowNumber, await hashPassword(students[row.rowNumber - 1].password));
       }));
     }
 
     const errors: { rowNumber: number; prn: string; name: string; reason: string }[] = [];
-    const createdStudents: { name: string; prn: string; username: string; chest_number: string; temporary_password: string }[] = [];
+    const createdStudents: { name: string; prn: string; username: string; chest_number: string }[] = [];
     let created = 0;
     let updated = 0;
     let skipped = 0;
@@ -1148,9 +1155,9 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
             data: {
               username: `__imp_${randomUUID()}`,
               email: row.email,
-              password_hash: credentials.get(row.rowNumber)!.hash,
+              password_hash: credentials.get(row.rowNumber)!,
               role: 'student',
-              must_change_password: true,
+              must_change_password: false,
             },
           });
 
@@ -1185,7 +1192,6 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
             },
           });
           createdStudents.push({
-            temporary_password: credentials.get(row.rowNumber)!.password,
             name: row.name,
             prn: row.prn,
             username,

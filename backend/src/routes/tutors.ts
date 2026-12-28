@@ -5,7 +5,7 @@ import { logAction } from '../middleware/audit';
 import { decideStudentAccount } from '../lib/studentApproval';
 import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS } from '../lib/studentLogic';
-import { generateTemporaryPassword, hashPassword, validatePasswordStrength } from '../lib/security';
+import { hashPassword, validatePasswordStrength } from '../lib/security';
 
 const router = express.Router();
 
@@ -73,10 +73,10 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
     const strengthError = validatePasswordStrength(supplied);
     if (strengthError) return res.status(400).json({ error: strengthError });
   }
-  const temporaryPassword = supplied || generateTemporaryPassword();
+  if (!supplied) return res.status(400).json({ error: 'Password is required' });
 
   try {
-    const hash = await hashPassword(temporaryPassword);
+    const hash = await hashPassword(supplied);
     const created = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
@@ -84,7 +84,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
           email: email || null,
           password_hash: hash,
           role: 'tutor',
-          must_change_password: true,
+          must_change_password: false,
         },
       });
       const profile = await tx.tutor.create({
@@ -105,7 +105,6 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
       success: true,
       ...created,
       username: username.trim(),
-      temporary_password: temporaryPassword,
       department_code: department.code,
       department_name: department.name,
     });
