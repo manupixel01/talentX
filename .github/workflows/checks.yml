@@ -32,13 +32,18 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres?schema=public
-      PG_BIN_DIR: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          PG_BIN_DIR="$(pg_config --bindir)"
+          echo "PG_BIN_DIR=$PG_BIN_DIR" >> "$GITHUB_ENV"
+          pg_dump --version
       - run: npm ci
       - run: npm ci --prefix backend
       - run: npm ci --prefix frontend
