@@ -113,6 +113,13 @@ export function validateSportEventDivision(
 ): string | null {
   const name = (categoryName || '').toLowerCase();
   const badmintonSize = getBadmintonRequiredGroupSize(name);
+  if (/^sports\s*[–-]\s*(boys|girls)$/.test(name)) {
+    const requestedSize = /\bbadminton\b.*\bsingles\b/i.test(eventName) ? 1
+      : /\bbadminton\b.*\bdoubles\b/i.test(eventName) ? 2 : null;
+    return requestedSize !== null && groupSize !== requestedSize
+      ? `This event requires exactly ${requestedSize} player${requestedSize === 1 ? '' : 's'} per entry`
+      : null;
+  }
   if ((name.startsWith('badminton ') || /\bbadminton\b/i.test(eventName)) && badmintonSize === null) {
     return 'Select one of the four Badminton divisions: Boys/Girls Singles or Boys/Girls Doubles';
   }

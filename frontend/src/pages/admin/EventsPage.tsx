@@ -28,6 +28,11 @@ const defaultForm: EventForm = { name: '', category_id: '', date: '', time: '', 
 
 function EventModal({ onClose, existing }: { onClose: () => void; existing?: Event }) {
   const queryClient = useQueryClient();
+  const [eventType, setEventType] = useState('Arts');
+  const [gender, setGender] = useState('Boys');
+  const [customize, setCustomize] = useState(false);
+  const [girls, setGirls] = useState({ date: '', time: '', venue: '', max_participants: '50',
+    first_place_points: '5', second_place_points: '3', third_place_points: '1', participation_points: '0' });
   const [form, setForm] = useState<EventForm>(existing ? {
     name: existing.name, category_id: String(existing.category_id), date: existing.date || '',
     time: existing.time || '', venue: existing.venue || '', max_participants: String(existing.max_participants),
@@ -49,12 +54,18 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
   const f = (key: keyof EventForm) => ({ value: form[key] as string, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value }) });
 
   const mut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const payload = { ...form, category_id: Number(form.category_id), max_participants: Number(form.max_participants), group_size: Number(form.group_size), first_place_points: Number(form.first_place_points), second_place_points: Number(form.second_place_points), third_place_points: Number(form.third_place_points), participation_points: Number(form.participation_points) };
-      return existing ? api.put(`/events/${existing.id}`, payload) : api.post('/events', payload);
+      if (existing) { await api.put(`/events/${existing.id}`, payload); return; }
+      const overrides = customize && gender === 'Both' ? { Girls: {
+        ...girls, max_participants: Number(girls.max_participants), first_place_points: Number(girls.first_place_points),
+        second_place_points: Number(girls.second_place_points), third_place_points: Number(girls.third_place_points),
+        participation_points: Number(girls.participation_points),
+      } } : undefined;
+      await api.post('/events/divisions', { ...payload, event_type: eventType, gender, division_overrides: overrides });
     },
     onSuccess: () => {
-      toast.success(existing ? 'Event updated!' : 'Event created!');
+      toast.success(existing ? 'Event updated!' : gender === 'Both' ? 'Both events created!' : 'Event created!');
       queryClient.invalidateQueries({ queryKey: ['events'] });
       onClose();
     },
@@ -70,7 +81,20 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
         </div>
         <div className="p-4 sm:p-6 mobile-modal-scroll flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><label className="form-label">Event Name *</label><input className="form-input" {...f('name')} placeholder="e.g. 100m Sprint Boys" /></div>
-          <div><label className="form-label">Category *</label>
+          {!existing && <>
+            <div><label htmlFor="event-type" className="form-label">Event Type *</label>
+              <select id="event-type" className="form-input" value={eventType} onChange={e => setEventType(e.target.value)}>
+                {['Arts', 'Sports', 'Track & Field'].map(type => <option key={type}>{type}</option>)}
+              </select>
+            </div>
+            <div><label htmlFor="event-gender" className="form-label">Gender *</label>
+              <select id="event-gender" className="form-input" value={gender} onChange={e => setGender(e.target.value)}>
+                {['Boys', 'Girls', 'Both'].map(value => <option key={value}>{value}</option>)}
+              </select>
+              {gender === 'Both' && <p className="text-xs text-gray-500 mt-1">Creates a separate event for each division.</p>}
+            </div>
+          </>}
+          {existing && <div><label className="form-label">Category *</label>
             <select className="form-input" value={form.category_id} onChange={e => {
               const nextCategory = categories?.find(category => String(category.id) === e.target.value);
               const isBadminton = nextCategory?.name.startsWith('Badminton ');
@@ -82,7 +106,7 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
               <option value="">-- Select --</option>
               {categories?.filter(c => c.name !== 'Track & Field' || existing?.category_id === c.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-          </div>
+          </div>}
           <div><label className="form-label">Group Size</label>
             <input type="number" min={1} max={20} className="form-input" {...f('group_size')} disabled={badmintonEntrySize !== null} />
             <p className="text-xs text-gray-500 mt-1">
@@ -147,10 +171,33 @@ function EventModal({ onClose, existing }: { onClose: () => void; existing?: Eve
               <div><label className="form-label">Participation</label><input type="number" min={0} className="form-input" {...f('participation_points')} /></div>
             </div>
           </div>
+          {!existing && gender === 'Both' && <div className="sm:col-span-2 border-t pt-4 space-y-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={customize} onChange={e => {
+                setCustomize(e.target.checked);
+                if (e.target.checked) setGirls({ date: form.date, time: form.time, venue: form.venue,
+                  max_participants: form.max_participants, first_place_points: form.first_place_points,
+                  second_place_points: form.second_place_points, third_place_points: form.third_place_points,
+                  participation_points: form.participation_points });
+              }} /> Customize Girls configuration
+            </label>
+            {customize && <>
+              <p className="text-sm text-gray-500">The configuration above applies to Boys. Set the Girls values below.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {([['date', 'Date', 'date'], ['time', 'Time', 'time'], ['venue', 'Venue', 'text'],
+                  ['max_participants', 'Max Participants', 'number'], ['first_place_points', '1st Place', 'number'],
+                  ['second_place_points', '2nd Place', 'number'], ['third_place_points', '3rd Place', 'number'],
+                  ['participation_points', 'Participation', 'number']] as const).map(([key, label, type]) =>
+                  <label key={key} className="form-label">{label}<input className="form-input" type={type}
+                    min={key === 'max_participants' ? 1 : 0} value={girls[key]}
+                    onChange={e => setGirls(current => ({ ...current, [key]: e.target.value }))} /></label>)}
+              </div>
+            </>}
+          </div>}
         </div>
         <div className="flex gap-3 p-6 border-t">
           <button onClick={onClose} className="flex-1 btn-secondary">Cancel</button>
-          <button onClick={() => mut.mutate()} disabled={!form.name || !form.category_id || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Saving...' : existing ? 'Save Changes' : 'Create Event'}</button>
+          <button onClick={() => mut.mutate()} disabled={!form.name.trim() || (existing && !form.category_id) || mut.isPending} className="flex-1 btn-primary">{mut.isPending ? 'Saving...' : existing ? 'Save Changes' : 'Create Event'}</button>
         </div>
       </div>
     </div>

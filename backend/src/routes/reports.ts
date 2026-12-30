@@ -117,8 +117,8 @@ router.get('/points', authenticateToken, requireStudentManager, async (req: any,
     const { rows: results } = await pool.query(
       `SELECT s.id AS student_id, s.name AS student_name, s.prn, s.chest_number,
               s.department_code AS class_course, s.department_name,
-              COALESCE(SUM(CASE WHEN c.name = 'Arts' THEN r.points_awarded ELSE 0 END), 0)::int AS arts_points,
-              COALESCE(SUM(CASE WHEN c.name = 'Sports' OR c.name ILIKE 'Badminton %' THEN r.points_awarded ELSE 0 END), 0)::int AS sports_points,
+              COALESCE(SUM(CASE WHEN c.name ~* '^Arts([[:space:]–-]|$)' THEN r.points_awarded ELSE 0 END), 0)::int AS arts_points,
+              COALESCE(SUM(CASE WHEN c.name ~* '^Sports([[:space:]–-]|$)' OR c.name ILIKE 'Badminton %' THEN r.points_awarded ELSE 0 END), 0)::int AS sports_points,
               COALESCE(SUM(CASE WHEN ${TRACK_CATEGORY_SQL} THEN r.points_awarded ELSE 0 END), 0)::int AS track_points,
               COALESCE(SUM(r.points_awarded) FILTER (WHERE e.id IS NOT NULL), 0)::int AS total_points
        FROM students s

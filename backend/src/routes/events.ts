@@ -6,6 +6,7 @@ import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, classifyEventBucket } from '../lib/participationLimits';
 import { getEventGender, validateSportEventDivision } from '../lib/sportsRules';
+import { baseEventName, divisionCategoryName, divisionEventName, EVENT_DIVISIONS, isEventType, EventDivision } from '../lib/eventDivisions';
 
 const router = express.Router();
 
@@ -239,6 +240,89 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
   }
 });
 
+class DuplicateEventError extends Error {}
+
+async function ensureUniqueEvent(tx: Prisma.TransactionClient, categoryId: number, year: string | null, eventName: string, excludeId: number | null = null) {
+  const name = baseEventName(eventName).toLowerCase();
+  const setting = await tx.systemSetting.findUnique({ where: { key: 'academic_year' }, select: { value: true } });
+  const defaultYear = setting?.value || '2026-2027';
+  const effectiveYear = year || defaultYear;
+  const key = JSON.stringify([categoryId, effectiveYear, name]);
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  const suffixPattern = '\\s*[-–—]\\s*(boys|girls)\\s*$';
+  const whitespacePattern = '\\s+';
+  const duplicates = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT id FROM events WHERE category_id = ${categoryId}
+      AND COALESCE(academic_year, ${defaultYear}) = ${effectiveYear}
+      AND (${excludeId}::int IS NULL OR id <> ${excludeId}::int)
+      AND lower(regexp_replace(regexp_replace(btrim(name), ${suffixPattern}, '', 'i'), ${whitespacePattern}, ' ', 'g')) = ${name}
+    LIMIT 1`;
+  if (duplicates.length) throw new DuplicateEventError('An event with this name and division already exists for this academic year');
+}
+
+async function createUniqueEvent(tx: Prisma.TransactionClient, data: Prisma.EventUncheckedCreateInput) {
+  await ensureUniqueEvent(tx, data.category_id, data.academic_year ?? null, data.name);
+  return tx.event.create({ data });
+}
+
+router.post('/divisions', authenticateToken, requireAdmin, async (req: any, res) => {
+  const body = req.body || {};
+  const name = typeof body.name === 'string' ? baseEventName(body.name) : '';
+  const divisions: EventDivision[] = body.gender === 'Both' ? [...EVENT_DIVISIONS]
+    : EVENT_DIVISIONS.includes(body.gender) ? [body.gender] : [];
+  if (!name || !isEventType(body.event_type) || !divisions.length) {
+    return res.status(400).json({ error: 'Event name, type and gender are required' });
+  }
+  const type = body.event_type;
+  const configurations = divisions.map(division => ({
+    division,
+    values: { ...body, ...(body.division_overrides?.[division] || {}) },
+  }));
+  for (const { values } of configurations) {
+    const max = Number(values.max_participants ?? 50);
+    const group = Number(values.group_size ?? 1);
+    const points = [values.first_place_points ?? 5, values.second_place_points ?? 3,
+      values.third_place_points ?? 1, values.participation_points ?? 0].map(Number);
+    if (!Number.isInteger(max) || max < 1 || !Number.isInteger(group) || group < 1 || points.some(p => !Number.isInteger(p) || p < 0)) {
+      return res.status(400).json({ error: 'Invalid participant limits or points' });
+    }
+    for (const date of [values.date, values.registration_deadline]) {
+      if (date && !parseOptionalDate(date)) return res.status(400).json({ error: 'Invalid event date' });
+    }
+    const error = validateSportEventDivision(divisionCategoryName(type, 'Boys'), group, name);
+    if (error) return res.status(400).json({ error });
+  }
+  try {
+    const created = await prisma.$transaction(async tx => {
+      const year = await tx.systemSetting.findUnique({ where: { key: 'academic_year' }, select: { value: true } });
+      const result = [];
+      for (const { division, values } of configurations) {
+        const category = await tx.category.findFirst({ where: { name: divisionCategoryName(type, division), is_active: true } });
+        if (!category) throw new Error('Standard event categories are unavailable');
+        const event = await createUniqueEvent(tx, {
+          name: divisionEventName(name, division), category_id: category.id,
+          date: parseOptionalDate(values.date), time: values.time || null, venue: values.venue || null,
+          max_participants: Number(values.max_participants ?? 50), group_size: Number(body.group_size ?? 1),
+          allowed_semesters: body.allowed_semesters ? JSON.stringify(body.allowed_semesters) : null,
+          allowed_departments: body.allowed_departments ? JSON.stringify(body.allowed_departments) : null,
+          first_place_points: Number(values.first_place_points ?? 5), second_place_points: Number(values.second_place_points ?? 3),
+          third_place_points: Number(values.third_place_points ?? 1), participation_points: Number(values.participation_points ?? 0),
+          academic_year: body.academic_year || year?.value || '2026-2027',
+          registration_deadline: parseOptionalDate(body.registration_deadline), created_by: req.user.id,
+        });
+        await logAction(req.user.id, 'CREATE', 'events', String(event.id), `Created event ${event.name}`, tx);
+        result.push(event.id);
+      }
+      return result;
+    });
+    invalidateCachePrefix('points:');
+    return res.status(201).json({ ids: created });
+  } catch (e: any) {
+    if (e instanceof DuplicateEventError) return res.status(409).json({ error: e.message });
+    return res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+  }
+});
+
 router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
   const {
     name,
@@ -280,8 +364,7 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
     if (divisionError) return res.status(400).json({ error: divisionError });
 
     const yearRow = await prisma.systemSetting.findUnique({ where: { key: 'academic_year' }, select: { value: true } });
-    const created = await prisma.event.create({
-      data: {
+    const created = await prisma.$transaction(tx => createUniqueEvent(tx, {
         name: String(name).trim(),
         category_id: catIdNum,
         date: parseOptionalDate(date),
@@ -298,13 +381,13 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
         academic_year: academic_year || yearRow?.value || '2026-2027',
         registration_deadline: parseOptionalDate(registration_deadline),
         created_by: req.user.id,
-      },
-    });
+    }));
 
     await logAction(req.user.id, 'CREATE', 'events', String(created.id), `Created event ${name}`);
     invalidateCachePrefix('points:');
     res.status(201).json({ id: created.id });
   } catch (e: any) {
+    if (e instanceof DuplicateEventError) return res.status(409).json({ error: e.message });
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
@@ -426,6 +509,10 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: any, res) => {
           }
         }
 
+        const nextYear = academic_year ?? existing.academic_year;
+        if (nextCategoryId !== existing.category_id || nextYear !== existing.academic_year || nextName !== existing.name) {
+          await ensureUniqueEvent(tx, nextCategoryId, nextYear, nextName, id);
+        }
         await tx.event.update({
           where: { id },
           data: {
@@ -461,6 +548,7 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: any, res) => {
     await logAction(req.user.id, 'UPDATE', 'events', String(id), `Updated event ${id}`);
     res.json({ success: true });
   } catch (e: any) {
+    if (e instanceof DuplicateEventError) return res.status(409).json({ error: e.message });
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });

@@ -3,9 +3,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Category } from '../../types';
-import { Palette, Trophy, Medal, X, Plus } from 'lucide-react';
+import { Palette, Trophy, Medal, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+
+const standardCategories = ['Arts – Boys', 'Arts – Girls', 'Sports – Boys', 'Sports – Girls',
+  'Track & Field – Boys', 'Track & Field – Girls'];
 
 function CategoryModal({ onClose, existing }: { onClose: () => void; existing?: Category }) {
   useDialogA11y(true, onClose);
@@ -35,7 +38,7 @@ function CategoryModal({ onClose, existing }: { onClose: () => void; existing?: 
           <button type="button" aria-label="Close modal" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
         </div>
         <div className="p-4 sm:p-6 space-y-4 mobile-modal-scroll flex-1">
-          <div><label htmlFor="cat-name" className="form-label">Name *</label><input id="cat-name" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
+          <div><label htmlFor="cat-name" className="form-label">Name *</label><input id="cat-name" className="form-input" value={form.name} readOnly={!!existing} onChange={e => setForm({...form, name: e.target.value})} /></div>
           <div><label htmlFor="cat-desc" className="form-label">Description</label><textarea id="cat-desc" className="form-input" value={form.description} onChange={e => setForm({...form, description: e.target.value})} rows={3} /></div>
           <div className="grid grid-cols-2 gap-4">
             <div><label htmlFor="cat-color" className="form-label">Color Theme</label><input id="cat-color" type="color" className="w-full h-10 cursor-pointer rounded border border-gray-300" value={form.color} onChange={e => setForm({...form, color: e.target.value})} /></div>
@@ -73,11 +76,11 @@ export function CategoriesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h2 className="text-2xl font-bold">Categories</h2>
-        <button onClick={() => setShowModal({ show: true })} className="btn-primary flex items-center gap-2"><Plus size={16} /> Add Category</button>
+        <p className="text-sm text-gray-500">Standard event divisions</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {data?.map((c: Category) => {
+        {data?.filter((c: Category) => standardCategories.includes(c.name)).map((c: Category) => {
           const Icon = iconMap[c.icon] || Trophy;
           return (
             <div key={c.id} className="card relative overflow-hidden group">
@@ -94,8 +97,13 @@ export function CategoriesPage() {
             </div>
           );
         })}
-        {!data?.length && <div className="col-span-full card text-center py-12 text-gray-500">No categories found.</div>}
+        {!data?.some((c: Category) => standardCategories.includes(c.name)) && <div className="col-span-full card text-center py-12 text-gray-500">No standard categories found.</div>}
       </div>
+      {data?.some((c: Category) => !standardCategories.includes(c.name)) && <div className="card space-y-2">
+        <h3 className="font-semibold">Legacy categories</h3>
+        <p className="text-sm text-gray-500">These categories remain available for historical events that need classification.</p>
+        <p className="text-sm">{data.filter((c: Category) => !standardCategories.includes(c.name)).map((c: Category) => c.name).join(', ')}</p>
+      </div>}
 
       {showModal.show && <CategoryModal onClose={() => setShowModal({ show: false })} existing={showModal.edit} />}
     </div>

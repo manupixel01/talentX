@@ -70,8 +70,8 @@ router.get('/', authenticateToken, async (req: any, res) => {
         pool.query(`
           SELECT
             COUNT(*)::int AS "totalEvents",
-            COALESCE(SUM(CASE WHEN c.name = 'Arts' THEN 1 ELSE 0 END), 0)::int AS "artEvents",
-            COALESCE(SUM(CASE WHEN c.name = 'Sports' OR c.name ILIKE 'Badminton %' THEN 1 ELSE 0 END), 0)::int AS "sportsEvents",
+            COALESCE(SUM(CASE WHEN c.name ~* '^Arts([[:space:]–-]|$)' THEN 1 ELSE 0 END), 0)::int AS "artEvents",
+            COALESCE(SUM(CASE WHEN c.name ~* '^Sports([[:space:]–-]|$)' OR c.name ILIKE 'Badminton %' THEN 1 ELSE 0 END), 0)::int AS "sportsEvents",
             COALESCE(SUM(CASE WHEN ${TRACK_CATEGORY_SQL} THEN 1 ELSE 0 END), 0)::int AS "trackEvents",
             COALESCE(SUM(CASE WHEN e.status = 'upcoming' THEN 1 ELSE 0 END), 0)::int AS "upcomingEvents",
             COALESCE(SUM(CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END), 0)::int AS "completedEvents"
