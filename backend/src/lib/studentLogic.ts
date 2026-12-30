@@ -1,6 +1,3 @@
-import { Prisma } from '@prisma/client';
-import { prisma } from '../db/database';
-
 export const DEPARTMENTS = [
   { code: 'CHE', name: 'COMPUTER HARDWARE ENGINEERING' },
   { code: 'CE', name: 'CIVIL ENGINEERING' },
@@ -29,29 +26,4 @@ export function getBranchClassification(deptCode: string, semester: number) {
 export function formatChestNumber(value: string | null | undefined): string {
   if (!value) return '';
   return /^00\d+$/.test(value) ? value.slice(2) : value;
-}
-
-export async function generateChestNumber(
-  deptCode: string,
-  semester: number,
-  tx: Prisma.TransactionClient | typeof prisma = prisma
-): Promise<string> {
-  const seqRow = await tx.chestNumberSequence.upsert({
-    where: {
-      department_code_semester: {
-        department_code: deptCode,
-        semester,
-      },
-    },
-    update: {
-      last_sequence: { increment: 1 },
-    },
-    create: {
-      department_code: deptCode,
-      semester,
-      last_sequence: 1,
-    },
-  });
-
-  return `${deptCode}S${semester}${String(seqRow.last_sequence).padStart(4, '0')}`;
 }

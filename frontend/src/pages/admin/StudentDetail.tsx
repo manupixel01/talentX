@@ -71,7 +71,7 @@ function EditStudentModal({ student, onClose }: { student: Student; onClose: () 
             </select>
           </div>
 
-          <div><label className="form-label">Chest # (Auto-updates if Dept/Sem changes)</label><input className="form-input bg-gray-50" readOnly value={formatChestNumber(student.chest_number)} /></div>
+          <div><label className="form-label">Chest # (kept when department or semester changes)</label><input className="form-input bg-gray-50" readOnly value={formatChestNumber(student.chest_number)} /></div>
           <div><label className="form-label">Phone</label><input className="form-input" {...f('phone')} /></div>
           <div><label className="form-label">Email</label><input type="email" className="form-input" {...f('email')} /></div>
         </div>

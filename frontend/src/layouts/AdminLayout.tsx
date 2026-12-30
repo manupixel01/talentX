@@ -30,6 +30,7 @@ const PointsTablePage = lazyNamed(() => import('../pages/admin/PointsTablePage')
 const CertificatesPage = lazyNamed(() => import('../pages/admin/CertificatesPage'), 'CertificatesPage');
 const ReportsPage = lazyNamed(() => import('../pages/admin/ReportsPage'), 'ReportsPage');
 const AuditLogPage = lazyNamed(() => import('../pages/admin/AuditLogPage'), 'AuditLogPage');
+const ChestRangesPage = lazyNamed(() => import('../pages/admin/ChestRangesPage'), 'ChestRangesPage');
 const SettingsPage = lazyNamed(() => import('../pages/admin/SettingsPage'), 'SettingsPage');
 const AdminAccountPage = lazyNamed(() => import('../pages/admin/AccountPage'), 'AdminAccountPage');
 const OwnerRolesPage = lazyNamed(() => import('../pages/owner/OwnerRolesPage'), 'OwnerRolesPage');
@@ -66,6 +67,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
   const navItems = [
     { to: `${base}`, label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: `${base}/students`, label: 'Students', icon: Users },
+    { to: `${base}/chest-ranges`, label: 'Chest Ranges', icon: Settings },
     { to: `${base}/student-approvals`, label: 'Student Account Requests', icon: UserCog },
     { to: `${base}/withdrawals`, label: 'Withdrawal Requests', icon: UserMinus },
     { to: `${base}/instructions`, label: 'Instructions', icon: BookOpen },
@@ -185,6 +187,7 @@ export default function AdminLayout({ role }: { role: 'owner' | 'superadmin' | '
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             {isOwner && <Route path="owner-roles" element={<OwnerRolesPage />} />}
+            <Route path="chest-ranges" element={<ChestRangesPage />} />
             {isSuperAdmin && <Route path="settings" element={<SettingsPage />} />}
             <Route path="account" element={<AdminAccountPage />} />
             <Route path="*" element={<NotFoundPage embedded />} />

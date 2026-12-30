@@ -91,7 +91,7 @@ test('students partial update preservation, next-chest format, and CSV formula s
 
   const nextChest = await rawRequest('/students/next-chest?class_course=CE&semester=3', { token: admin.token });
   assert.equal(nextChest.status, 200);
-  assert.match(nextChest.data.chest_number, /^CES3\d{4}$/);
+  assert.ok(Number(nextChest.data.chest_number) >= 301 && Number(nextChest.data.chest_number) <= 400);
 
   const created = await rawRequest('/students', {
     method: 'POST',

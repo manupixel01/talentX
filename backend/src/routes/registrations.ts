@@ -5,6 +5,7 @@ import { authenticateToken, requireAdmin, requireStudent } from '../middleware/a
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
+import { allocateChestNumber, ChestAllocationError, eventChestNumber } from '../lib/chestAllocation';
 import { getEventGender } from '../lib/sportsRules';
 
 const router = express.Router();
@@ -131,7 +132,7 @@ router.get('/withdrawals', authenticateToken, requireAdmin, async (req, res) => 
     const offset = (page - 1) * limit;
     const [count, rows] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS count ${from}`, params),
-      pool.query(`SELECT wr.id, wr.status, wr.decided_at, wr.rejection_reason, er.event_id, er.student_id, s.name AS student_name, s.prn, s.chest_number,
+      pool.query(`SELECT wr.id, wr.status, wr.decided_at, wr.rejection_reason, er.event_id, er.student_id, s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number,
           s.department_code AS department, s.semester, e.name AS event_name, c.name AS category_name,
           e.date AS event_date, wr.requested_at, wr.reason
         ${from} ORDER BY wr.requested_at DESC, wr.id DESC
@@ -211,7 +212,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
     if (search) {
       params.push(`%${search}%`);
       const idx = params.length;
-      conditions.push(`(s.name ILIKE $${idx} OR s.prn ILIKE $${idx} OR e.name ILIKE $${idx} OR s.chest_number ILIKE $${idx})`);
+      conditions.push(`(s.name ILIKE $${idx} OR s.prn ILIKE $${idx} OR e.name ILIKE $${idx} OR ${eventChestNumber()} ILIKE $${idx})`);
     }
     if (eventId) {
       const eventNum = Number(eventId);
@@ -254,7 +255,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
     `;
 
     const orderClause = eventIdsRaw
-      ? `ORDER BY er.event_id ASC, COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, s.chest_number ASC NULLS LAST, s.name ASC`
+      ? `ORDER BY er.event_id ASC, COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, ${eventChestNumber()} ASC NULLS LAST, s.name ASC`
       : `ORDER BY er.registered_at DESC`;
 
     const [totalRes, regsRes] = await Promise.all([
@@ -264,7 +265,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
                 (SELECT wr.id FROM withdrawal_requests wr WHERE wr.registration_id = er.id AND wr.status = 'pending') AS withdrawal_request_id,
                 s.name AS student_name,
                 s.prn,
-                s.chest_number,
+                ${eventChestNumber()} AS chest_number,
                 s.department_code AS department,
                 s.department_code,
                 s.department_name,
@@ -313,14 +314,15 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
       if (!assign) return res.status(403).json({ error: 'Not assigned to this event' });
 
       const { rows } = await pool.query(
-        `SELECT er.*, s.name AS student_name, s.chest_number,
+        `SELECT er.*, s.name AS student_name, ${eventChestNumber()} AS chest_number,
                 (SELECT wr.id FROM withdrawal_requests wr WHERE wr.registration_id = er.id AND wr.status = 'pending') AS withdrawal_request_id,
                 gr.team_name, gr.status AS group_status
          FROM event_registrations er
          JOIN students s ON er.student_id = s.id
+         JOIN events e ON e.id = er.event_id
          LEFT JOIN group_registrations gr ON gr.id = er.group_reg_id AND gr.event_id = er.event_id
          WHERE er.event_id = $1
-         ORDER BY COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, s.chest_number ASC NULLS LAST, s.name ASC`,
+         ORDER BY COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, ${eventChestNumber()} ASC NULLS LAST, s.name ASC`,
         [eventId]
       );
       return res.json(rows);
@@ -330,7 +332,7 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
       `SELECT er.*,
               s.name AS student_name,
               s.prn,
-              s.chest_number,
+              ${eventChestNumber()} AS chest_number,
               s.department_code AS department,
               s.department_code,
               s.department_name,
@@ -340,10 +342,11 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
               sl.name AS group_leader_name
        FROM event_registrations er
        JOIN students s ON er.student_id = s.id
+       JOIN events e ON e.id = er.event_id
        LEFT JOIN group_registrations gr ON gr.id = er.group_reg_id AND gr.event_id = er.event_id
        LEFT JOIN students sl ON sl.id = gr.leader_student_id
        WHERE er.event_id = $1
-       ORDER BY COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, s.chest_number ASC NULLS LAST, s.name ASC`,
+       ORDER BY COALESCE(gr.team_name, '') ASC, er.group_reg_id ASC NULLS LAST, ${eventChestNumber()} ASC NULLS LAST, s.name ASC`,
       [eventId]
     );
     res.json(rows);
@@ -375,12 +378,13 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
             group_size: number;
             registration_deadline: Date | string | null;
             category_name: string;
+            academic_year: string | null;
           }>
         >(
           Prisma.sql`
             SELECT e.id, e.name, e.status, e.allowed_semesters, e.allowed_departments,
                    e.max_participants, e.group_size, e.registration_deadline,
-                   c.name AS category_name
+                   c.name AS category_name, e.academic_year
             FROM events e
             JOIN categories c ON c.id = e.category_id
             WHERE e.id = ${eventId} AND e.is_active = true
@@ -476,6 +480,7 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
           return { errorStatus: 400, error: limitCheck.error };
         }
 
+        await allocateChestNumber(tx, student.id, event.academic_year || undefined);
         if (existing && ['withdrawn', 'cancelled'].includes(existing.status)) {
           await tx.eventRegistration.update({
             where: { student_id_event_id: { student_id: student.id, event_id: eventId } },
@@ -504,6 +509,7 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
       message: 'Successfully registered for event.',
     });
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     if (isUniqueViolation(e)) return res.status(409).json({ error: 'You are already registered for this event' });
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
@@ -652,11 +658,12 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
             status: string;
             is_active: boolean;
             category_name: string;
+            academic_year: string | null;
           }>
         >(
           Prisma.sql`
             SELECT e.id, e.name, e.max_participants, e.group_size, e.status, e.is_active,
-                   c.name AS category_name
+                   c.name AS category_name, e.academic_year
             FROM events e
             JOIN categories c ON c.id = e.category_id
             WHERE e.id = ${eventId}
@@ -710,6 +717,7 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
           if (!limitCheck.ok) {
             return { errorStatus: 400, error: limitCheck.error };
           }
+          await allocateChestNumber(tx, studentId, ev.academic_year || undefined);
         }
 
         await tx.eventRegistration.update({
@@ -728,7 +736,7 @@ router.put('/event/:eventId/student/:studentId', authenticateToken, requireAdmin
     invalidateCachePrefix('points:');
     res.json({ success: true, status });
   } catch (e: any) {
-    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+    res.status(e instanceof ChestAllocationError || isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
 

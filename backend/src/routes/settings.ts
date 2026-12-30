@@ -4,6 +4,7 @@ import { prisma, createDatabaseBackup, isRosterLockedError } from '../db/databas
 import { authenticateToken, requireAdmin, requireSuperAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
+import { DEFAULT_CHEST_RANGES } from '../lib/chestAllocation';
 import {
   DEFAULT_TEAM_MAX_MEMBERS,
   DEFAULT_TEAM_SPORTS,
@@ -22,6 +23,46 @@ const EDITABLE_SETTING_KEYS = new Set([
   'competition_tie_rule',
   'schedule_buffer_minutes',
 ]);
+
+router.get('/chest-ranges', authenticateToken, requireAdmin, async (_req, res) => {
+  try {
+    res.json(await prisma.chestNumberRange.findMany({ orderBy: { department_code: 'asc' } }));
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+});
+
+router.put('/chest-ranges', authenticateToken, requireAdmin, async (req: any, res) => {
+  const input = req.body?.ranges;
+  if (!Array.isArray(input) || !input.length) return res.status(400).json({ error: 'Supply department ranges' });
+  try {
+    const ranges = await prisma.$transaction(async tx => {
+      const current = await tx.$queryRaw<Array<{ department_code: string; start_number: number; end_number: number }>>`
+        SELECT department_code, start_number, end_number FROM chest_number_ranges ORDER BY department_code FOR UPDATE`;
+      const next = new Map(current.map(row => [row.department_code, { ...row }]));
+      const seen = new Set<string>();
+      for (const row of input) {
+        const code = row?.department_code;
+        if (!DEFAULT_CHEST_RANGES.some(range => range.department_code === code) || !next.has(code) || seen.has(code)) {
+          throw Object.assign(new Error('Invalid or duplicate department'), { statusCode: 400 });
+        }
+        const start = Number(row.start_number), end = Number(row.end_number);
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > 999999 || end < start) {
+          throw Object.assign(new Error(`Invalid range for ${code}`), { statusCode: 400 });
+        }
+        seen.add(code);
+        next.set(code, { department_code: code, start_number: start, end_number: end });
+      }
+      const ordered = [...next.values()].sort((a, b) => a.start_number - b.start_number);
+      if (ordered.some((row, i) => i > 0 && ordered[i - 1].end_number >= row.start_number)) {
+        throw Object.assign(new Error('Department chest ranges must not overlap'), { statusCode: 400 });
+      }
+      await tx.$executeRaw`SET CONSTRAINTS chest_ranges_no_overlap DEFERRED`;
+      for (const code of seen) await tx.chestNumberRange.update({ where: { department_code: code }, data: next.get(code)! });
+      await logAction(req.user.id, 'UPDATE', 'chest_number_ranges', 'ranges', 'Updated department chest number ranges', tx);
+      return ordered;
+    });
+    res.json({ ranges });
+  } catch (e: any) { res.status(e.statusCode || 500).json({ error: e.message }); }
+});
 
 router.put('/team-limits', authenticateToken, requireAdmin, async (req: any, res) => {
   const submitted = req.body?.maxMembersBySport;

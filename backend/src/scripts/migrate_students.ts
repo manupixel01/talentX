@@ -1,52 +1,22 @@
-import { prisma, closeDB, OFFICIAL_DEPARTMENTS } from '../db/database';
-import { getBranchClassification, generateChestNumber } from '../lib/studentLogic';
+import { prisma, closeDB } from '../db/database';
+import { allocateChestNumber } from '../lib/chestAllocation';
 
+// Explicit maintenance command. Existing assignments are retained.
 export async function runDataMigration() {
-  console.log('Starting data migration on PostgreSQL...');
-
-  const students = await prisma.student.findMany({ orderBy: { id: 'asc' } });
-
-  await prisma.$transaction(async (tx) => {
-    await tx.chestNumberSequence.deleteMany();
-    await tx.student.updateMany({ data: { chest_number: null } });
-
-    for (const student of students) {
-      let deptCode = (student.department_code || student.class_course || 'CHE').toUpperCase();
-      if (deptCode.includes('COMPUTER') || deptCode.includes('CS') || deptCode.includes('BCA')) deptCode = 'CHE';
-      else if (deptCode.includes('CIVIL')) deptCode = 'CE';
-      else if (deptCode.includes('MECH')) deptCode = 'ME';
-      else if (deptCode.includes('ELECTRONICS') || deptCode.includes('EEE')) deptCode = 'EEE';
-      else if (deptCode.includes('ELEC') || deptCode.includes('ELE')) deptCode = 'ELE';
-      else if (deptCode.includes('INSTRUMENT')) deptCode = 'IE';
-
-      const officialDept = OFFICIAL_DEPARTMENTS.find((d) => d.code === deptCode) || OFFICIAL_DEPARTMENTS[0];
-      const sem = student.semester || 1;
-      const { branchCode, branchName } = getBranchClassification(officialDept.code, sem);
-      const chest_number = await generateChestNumber(officialDept.code, sem, tx);
-
-      await tx.student.update({
-        where: { id: student.id },
-        data: {
-          department_code: officialDept.code,
-          department_name: officialDept.name,
-          branch_code: branchCode,
-          branch_name: branchName,
-          chest_number,
-        },
-      });
-
-      console.log(`Migrated Student ${student.id} (${student.name}): ${chest_number}`);
-    }
+  const students = await prisma.student.findMany({
+    where: { user: { approval_status: 'approved' } },
+    select: { id: true },
+    orderBy: { id: 'asc' },
   });
-
-  console.log('Migration completed.');
+  for (const student of students) {
+    await prisma.$transaction(tx => allocateChestNumber(tx, student.id));
+  }
+  console.log(`Checked chest allocations for ${students.length} approved students.`);
 }
 
 if (require.main === module) {
-  runDataMigration()
-    .catch((err) => {
-      console.error(err);
-      process.exitCode = 1;
-    })
-    .finally(() => closeDB());
+  runDataMigration().catch(() => {
+    console.error('Chest allocation maintenance failed. Review department ranges and existing allocations.');
+    process.exitCode = 1;
+  }).finally(() => closeDB());
 }

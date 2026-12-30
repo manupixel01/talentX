@@ -1,3 +1,4 @@
+import { eventChestNumber } from '../lib/chestAllocation';
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
@@ -208,9 +209,10 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
           [event.id]
         ),
         pool.query(
-          `SELECT s.id, s.name, s.chest_number, er.status AS registration_status, er.approval_status
+          `SELECT s.id, s.name, ${eventChestNumber()} AS chest_number, er.status AS registration_status, er.approval_status
            FROM event_registrations er
            JOIN students s ON er.student_id = s.id
+           JOIN events e ON e.id = er.event_id
            WHERE er.event_id = $1`,
           [event.id]
         ),
@@ -224,9 +226,10 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
 
     if (event.results_finalized) {
       const { rows: resRows } = await pool.query(
-        `SELECT s.name, s.chest_number, r.final_score, r.position, r.points_awarded
+        `SELECT s.name, ${eventChestNumber()} AS chest_number, r.final_score, r.position, r.points_awarded
          FROM results r
          JOIN students s ON r.student_id = s.id
+         JOIN events e ON e.id = r.event_id
          WHERE r.event_id = $1
          ORDER BY r.position ASC`,
         [event.id]

@@ -19,6 +19,8 @@ model Department {
   students              Student[]
   sports_teams          SportsTeam[]
   chest_sequences       ChestNumberSequence[]
+  chest_range           ChestNumberRange?
+  chest_allocations     ChestNumberAllocation[]
 
   @@index([is_active], map: "idx_departments_active")
   @@map("departments")
@@ -146,7 +148,7 @@ model Student {
   date_of_birth    DateTime? @db.Date
   phone            String?
   email            String?
-  chest_number     String?   @unique
+  chest_number     String?
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
   updated_at       DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
@@ -161,12 +163,38 @@ model Student {
   captained_teams     SportsTeam[]
   team_memberships    SportsTeamMember[]
   attendance_records  Attendance[]
+  chest_allocations   ChestNumberAllocation[]
 
   @@index([department_code], map: "idx_students_dept")
   @@index([department_code, semester], map: "idx_students_dept_sem")
   @@index([name], map: "idx_students_name")
   @@index([prn], map: "idx_students_prn")
+  @@index([chest_number], map: "idx_students_chest_number")
   @@map("students")
+}
+
+model ChestNumberRange {
+  department_code String @id
+  start_number    Int
+  end_number      Int
+  department      Department @relation(fields: [department_code], references: [code], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("chest_number_ranges")
+}
+
+model ChestNumberAllocation {
+  student_id      Int
+  academic_year   String
+  department_code String?
+  chest_number    String
+  number_value    Int?
+  student         Student     @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  department      Department? @relation(fields: [department_code], references: [code], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([student_id, academic_year])
+  @@unique([academic_year, number_value])
+  @@unique([academic_year, chest_number])
+  @@map("chest_number_allocations")
 }
 
 model ChestNumberSequence {

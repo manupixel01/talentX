@@ -1,3 +1,4 @@
+import { allocateEventChestNumbers, ChestAllocationError } from '../lib/chestAllocation';
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isRosterLockedError } from '../db/database';
@@ -582,6 +583,7 @@ router.post('/events/:eventId/teams', async (req: any, res) => {
           teamName = deptTeamCount === 0 ? `${tutorDeptCode} Relay Team` : `${tutorDeptCode} Relay Team ${deptTeamCount + 1}`;
         }
 
+        await allocateEventChestNumbers(tx, resolved.students.map(s => s.id), eventId);
         const leaderStudent = resolved.students[0];
         const cancelledGroup = await tx.groupRegistration.findFirst({
           where: { event_id: eventId, leader_student_id: leaderStudent.id, status: 'cancelled' },
@@ -645,7 +647,7 @@ router.post('/events/:eventId/teams', async (req: any, res) => {
     const hydrated = await hydrateRelayTeam(outcome.groupId);
     res.status(201).json(hydrated);
   } catch (e: any) {
-    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+    res.status(e instanceof ChestAllocationError || isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
 
@@ -825,6 +827,7 @@ router.put('/teams/:groupId', async (req: any, res) => {
           });
         }
 
+        await allocateEventChestNumbers(tx, resolved.students.map(s => s.id), event.id);
         const nextLeaderId = resolved.students[0].id;
         await tx.groupRegistration.update({
           where: { id: group.id },
@@ -876,7 +879,7 @@ router.put('/teams/:groupId', async (req: any, res) => {
     invalidateCachePrefix('points:');
     res.json(await hydrateRelayTeam(outcome.groupId));
   } catch (e: any) {
-    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+    res.status(e instanceof ChestAllocationError || isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
 
@@ -1017,6 +1020,7 @@ router.post('/teams/:groupId/members', async (req: any, res) => {
           return { errorStatus: 400 as const, error: 'Event is full' };
         }
 
+        await allocateEventChestNumbers(tx, [target.id], event.id);
         const now = new Date();
         const nextCount = currentMembers.length + 1;
         const isComplete = nextCount === requiredSize;
@@ -1066,7 +1070,7 @@ router.post('/teams/:groupId/members', async (req: any, res) => {
     invalidateCachePrefix('points:');
     res.status(201).json(await hydrateRelayTeam(outcome.groupId));
   } catch (e: any) {
-    res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
+    res.status(e instanceof ChestAllocationError || isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
 });
 

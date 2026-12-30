@@ -1,4 +1,5 @@
 import express from 'express';
+import { allocateChestNumber, ChestAllocationError } from '../lib/chestAllocation';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireAdmin, requireStudent } from '../middleware/auth';
@@ -175,11 +176,12 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
             status: string;
             registration_deadline: Date | string | null;
             category_name: string;
+            academic_year: string | null;
           }>
         >(
           Prisma.sql`
             SELECT e.id, e.name, e.group_size, e.max_participants, e.status, e.registration_deadline,
-                   c.name AS category_name
+                   c.name AS category_name, e.academic_year
             FROM events e
             JOIN categories c ON c.id = e.category_id
             WHERE e.id = ${eventId} AND e.is_active = true
@@ -264,6 +266,10 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
           return { errorStatus: 400 as const, error: limitCheck.error };
         }
 
+        for (const id of [...participantIds].sort((a, b) => a - b)) {
+          await allocateChestNumber(tx, id, lockedEvent.academic_year || undefined);
+        }
+
         const cancelledGroup = await tx.groupRegistration.findFirst({
           where: { event_id: eventId, leader_student_id: leader.id, status: 'cancelled' },
           select: { id: true },
@@ -315,6 +321,7 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
     await logAction(req.user.id, 'CREATE', 'group_registrations', String(eventId), `Created group for event ${eventId}`);
     res.status(201).json({ success: true });
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     if (isUniqueViolation(e)) return res.status(400).json({ error: 'You already have a group registration for this event' });
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
