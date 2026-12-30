@@ -99,7 +99,7 @@ export function NotificationBell({ notificationsPath }: { notificationsPath: str
                     setOpen(false);
                     navigate(notificationsPath);
                   }}
-                  className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors flex items-start gap-2.5 ${n.is_read ? 'opacity-75' : 'bg-indigo-50/40'}`}
+                  className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors flex items-start gap-2.5 ${n.is_read ? 'bg-gray-50' : 'bg-indigo-50/40'}`}
                 >
                   <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${n.is_read ? 'bg-gray-300' : 'bg-indigo-600'}`} />
                   <div className="min-w-0 flex-1">

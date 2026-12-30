@@ -13,6 +13,10 @@ const gray = Object.fromEntries(shades.map((shade) => [shade, token(`gray-${shad
 const accentTokens = (kind, levels) => Object.fromEntries(accents.map((name) => [
   name, Object.fromEntries(levels.map((shade) => [shade, token(`${name}-${kind}-${shade}`, colors[name][shade])]))
 ]));
+const readableAccentText = Object.fromEntries(accents.map((name) => [name, {
+  ...Object.fromEntries([300, 400, 500, 600].map((shade) => [shade, token(`${name}-ink-600`, colors[name][700])])),
+  ...Object.fromEntries([700, 800, 900].map((shade) => [shade, token(`${name}-ink-${shade}`, colors[name][shade])])),
+}]));
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -22,10 +26,16 @@ module.exports = {
       colors: { gray, primary: { DEFAULT: '#4F46E5', dark: '#4338CA', light: '#818CF8' } },
       backgroundColor: {
         white: 'rgb(var(--tx-surface) / <alpha-value>)',
-        ...accentTokens('bg', [50, 100, 200]),
+        ...Object.fromEntries(accents.map(name => [name, {
+          ...accentTokens('bg', [50, 100, 200])[name], 600: token(`${name}-solid-600`, colors[name][600]),
+        }])),
         slate: { 50: gray[50], 100: gray[100] },
       },
-      textColor: { ...accentTokens('ink', [600, 700, 800, 900]), slate: { 800: gray[800] } },
+      textColor: {
+        ...readableAccentText,
+        gray: { 300: token('muted-ink', colors.gray[600]), 400: token('muted-ink', colors.gray[600]) },
+        slate: { 400: token('muted-ink', colors.gray[600]), 800: gray[800] },
+      },
       borderColor: { ...accentTokens('border', [100, 200, 300]) },
     },
   },

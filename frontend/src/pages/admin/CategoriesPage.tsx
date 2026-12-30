@@ -6,6 +6,7 @@ import { Category } from '../../types';
 import { Palette, Trophy, Medal, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { contrastingInk } from '../../lib/contrast';
 
 const standardCategories = ['Arts – Boys', 'Arts – Girls', 'Sports – Boys', 'Sports – Girls',
   'Track & Field – Boys', 'Track & Field – Girls'];
@@ -86,7 +87,7 @@ export function CategoriesPage() {
             <div key={c.id} className="card relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-32 h-32 -mr-8 -mt-8 opacity-10 rounded-full transition-transform group-hover:scale-150" style={{ backgroundColor: c.color }} />
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white shadow-sm" style={{ backgroundColor: c.color }}><Icon size={24} /></div>
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-sm" style={{ backgroundColor: c.color, color: contrastingInk(c.color) }}><Icon size={24} /></div>
                 <h3 className="text-xl font-bold">{c.name}</h3>
               </div>
               <p className="text-gray-500 mb-6 min-h-[40px] text-sm">{c.description || 'No description provided.'}</p>

@@ -311,14 +311,14 @@ export default function Login() {
               <div className="flex items-center gap-2">
                 <Link
                   to={user.mustChangePassword ? '/change-password' : `/${user.role}`}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
                 >
                   Continue
                 </Link>
                 <button
                   type="button"
                   onClick={() => logout()}
-                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-semibold"
+                  className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold"
                 >
                   Sign out
                 </button>
@@ -328,7 +328,7 @@ export default function Login() {
 
           {/* Brand header */}
           <header className="mb-8 text-center sm:mb-10">
-            <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30 sm:h-[4.5rem] sm:w-[4.5rem]">
+            <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-700 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30 sm:h-[4.5rem] sm:w-[4.5rem]">
               <Award size={36} className="text-white" />
             </div>
             <h1 className="tx-auth-title text-3xl font-extrabold tracking-tight sm:text-4xl">
@@ -440,7 +440,7 @@ export default function Login() {
           </div>
 
           <div className="mt-6 text-center">
-            <Link to="/staff" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-emerald-100 transition-colors hover:bg-white/15 hover:text-white">
+            <Link to="/staff" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900">
               <Users size={16} /> Staff Portal
             </Link>
           </div>

@@ -316,7 +316,7 @@ export function StudentRegistrations() {
             <Ban size={16} className="text-gray-400" />
             <h3 className="font-semibold text-gray-500">Withdrawn / Cancelled <span className="text-sm font-normal">({cancelledRegs.length})</span></h3>
           </div>
-          <div className="card !p-0 opacity-75">
+          <div className="card !p-0">
             <div className="table-container border-0 rounded-none">
               <table className="table">
                 <thead>

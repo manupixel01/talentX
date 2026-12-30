@@ -217,7 +217,7 @@ export function StudentDetail() {
 
           {/* Cancelled/Withdrawn Registrations */}
           {cancelledRegs.length > 0 && (
-            <div className="card opacity-75">
+            <div className="card">
               <h3 className="font-bold text-lg mb-4 text-gray-500">Cancelled / Withdrawn</h3>
               <div className="table-container">
                 <table className="table">
