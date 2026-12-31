@@ -1,17 +1,28 @@
 import { Prisma } from '@prisma/client';
 import { defaultAcademicYear } from './academicYear';
 
-export const DEFAULT_CHEST_RANGES = [
-  { department_code: 'CHE', start_number: 100, end_number: 200 },
-  { department_code: 'ME', start_number: 201, end_number: 300 },
-  { department_code: 'CE', start_number: 301, end_number: 400 },
-  { department_code: 'ELE', start_number: 401, end_number: 500 },
-  { department_code: 'EEE', start_number: 501, end_number: 600 },
-  { department_code: 'IE', start_number: 601, end_number: 700 },
-] as const;
+const NEW_RANGE_SIZE = 100;
+const MAX_CHEST_NUMBER = 999999;
 
 export class ChestAllocationError extends Error {
   readonly statusCode = 409;
+}
+
+// Range edits and new departments take turns, so two of them cannot claim the same numbers.
+export async function lockChestRanges(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('chest_number_ranges', 0))`;
+}
+
+// Gives a new department the block of numbers after the highest range in use.
+export async function createChestRange(tx: Prisma.TransactionClient, departmentCode: string): Promise<void> {
+  await lockChestRanges(tx);
+  const highest = await tx.chestNumberRange.aggregate({ _max: { end_number: true } });
+  const start = (highest._max.end_number ?? 0) + 1;
+  const end = start + NEW_RANGE_SIZE - 1;
+  if (end > MAX_CHEST_NUMBER) {
+    throw new ChestAllocationError('No chest numbers are left for a new department. Shorten an existing chest range first.');
+  }
+  await tx.chestNumberRange.create({ data: { department_code: departmentCode, start_number: start, end_number: end } });
 }
 
 export async function currentChestYear(tx: Prisma.TransactionClient): Promise<string> {

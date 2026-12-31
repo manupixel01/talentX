@@ -79,6 +79,19 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     gender: 'male',
   }, admin);
   assert.equal(createS1.status, 201);
+  // A new department gets the next free block of chest numbers, and it can be edited.
+  assert.equal(createS1.data.chest_number, '701');
+  const ranges = (await request('/settings/chest-ranges', 'GET', undefined, admin)).data;
+  const newRange = ranges.find((r) => r.department_code === 'TSTAI');
+  assert.deepEqual([newRange.start_number, newRange.end_number], [701, 800]);
+  newRange.end_number = 900;
+  assert.equal((await request('/settings/chest-ranges', 'PUT', { ranges }, admin)).status, 200);
+  const moreDepts = await Promise.all(['TSTB', 'TSTC'].map((code) =>
+    request('/tutors/departments', 'POST', { code, name: `TEST ${code}` }, admin)));
+  assert.deepEqual(moreDepts.map((r) => r.status), [201, 201]);
+  const starts = (await request('/settings/chest-ranges', 'GET', undefined, admin)).data
+    .filter((r) => ['TSTB', 'TSTC'].includes(r.department_code)).map((r) => r.start_number).sort((a, b) => a - b);
+  assert.deepEqual(starts, [901, 1001]);
 
   const dupCreate = await request('/students', 'POST', { password: 'TestPassword@2026',
     name: 'PRN GUARD DUP',
@@ -207,6 +220,9 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
 
   const report = await migrateSqliteToPostgres(sqliteFile, { clearExistingPostgresData: true });
   assert.equal(report.verified, true);
+  // The official departments keep their ranges; departments that were cleared lose theirs.
+  assert.deepEqual((await prisma.chestNumberRange.findMany({ orderBy: { start_number: 'asc' } })).map((r) => r.department_code),
+    ['CHE', 'ME', 'CE', 'ELE', 'EEE', 'IE']);
 
   // Ensure original SQLite database was neither deleted nor altered
   assert.equal(fs.existsSync(sqliteFile), true);

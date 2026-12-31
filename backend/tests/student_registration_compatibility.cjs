@@ -1,4 +1,6 @@
 const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('node:crypto');
@@ -9,6 +11,8 @@ test('students can register and receive approval before migration 0009', async (
   const { app } = require('../dist/index');
   const { pool, closeDB } = require('../dist/db/database');
   t.after(closeDB);
+  // Approving a student needs the chest tables from 0012, which do not depend on 0009.
+  await pool.query(fs.readFileSync(path.join(__dirname, '../prisma/migrations/0012_season_chest_allocations/migration.sql'), 'utf8'));
   const password = randomUUID();
   await pool.query("INSERT INTO users (username, password_hash, role) VALUES ('staff', $1, 'admin')", [
     await bcrypt.hash(password, 4),

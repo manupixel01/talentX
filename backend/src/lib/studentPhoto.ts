@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
 import { del, get, put } from '@vercel/blob';
 
 export const STUDENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
@@ -43,6 +45,13 @@ export function studentPhotoPath(reference: string | null | undefined): string |
   return /^student-photos\/\d+\/[a-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/i.test(pathname) ? pathname : null;
 }
 
+// Self-hosted servers keep photos in this directory instead of Vercel Blob.
+// References keep the same format, so the database does not depend on the store.
+function localPhotoFile(pathname: string): string | null {
+  const root = process.env.STUDENT_PHOTO_DIR?.trim();
+  return root ? path.join(path.resolve(root), pathname) : null;
+}
+
 function assertPhotoStoreConfigured(): void {
   // On Vercel, the Blob SDK uses project-scoped OIDC when BLOB_STORE_ID is set.
   // Local development and non-Vercel hosts can use the standard read-write token.
@@ -52,9 +61,15 @@ function assertPhotoStoreConfigured(): void {
 }
 
 export async function storeStudentPhoto(studentId: number, data: Buffer, mimeType: StudentPhotoMime): Promise<string> {
-  assertPhotoStoreConfigured();
   const extension = IMAGE_TYPES[mimeType].extension;
   const pathname = `student-photos/${studentId}/${randomUUID()}.${extension}`;
+  const localFile = localPhotoFile(pathname);
+  if (localFile) {
+    await fs.mkdir(path.dirname(localFile), { recursive: true });
+    await fs.writeFile(localFile, data, { flag: 'wx', mode: 0o600 });
+    return `${STUDENT_PHOTO_REFERENCE_PREFIX}${pathname}`;
+  }
+  assertPhotoStoreConfigured();
   const blob = await put(pathname, data, {
     access: 'private',
     addRandomSuffix: true,
@@ -66,6 +81,19 @@ export async function storeStudentPhoto(studentId: number, data: Buffer, mimeTyp
 export async function loadStudentPhoto(reference: string) {
   const pathname = studentPhotoPath(reference);
   if (!pathname) return null;
+  const localFile = localPhotoFile(pathname);
+  if (localFile) {
+    let data: Buffer;
+    try {
+      data = await fs.readFile(localFile);
+    } catch (error: any) {
+      if (error?.code === 'ENOENT') return null;
+      throw error;
+    }
+    const extension = path.extname(pathname).slice(1).toLowerCase();
+    const contentType = extension === 'jpg' ? 'image/jpeg' : `image/${extension}`;
+    return { statusCode: 200 as const, blob: { contentType, size: data.length }, stream: new Blob([new Uint8Array(data)]).stream() };
+  }
   assertPhotoStoreConfigured();
   return get(pathname, { access: 'private' });
 }
@@ -73,6 +101,11 @@ export async function loadStudentPhoto(reference: string) {
 export async function deleteStudentPhoto(reference: string): Promise<void> {
   const pathname = studentPhotoPath(reference);
   if (!pathname) return;
+  const localFile = localPhotoFile(pathname);
+  if (localFile) {
+    await fs.rm(localFile, { force: true });
+    return;
+  }
   assertPhotoStoreConfigured();
   await del(pathname);
 }

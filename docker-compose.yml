@@ -1,0 +1,62 @@
+# TalentX for one server. Secrets come from .env (create it with deploy/init-env.sh).
+# Only the web container is published, and only on this machine; the server's own
+# nginx (deploy/nginx-talentx.conf) puts HTTPS in front of it.
+name: talentx
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: talentx
+      POSTGRES_USER: talentx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/init-env.sh first}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U talentx -d talentx"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://talentx:${POSTGRES_PASSWORD}@db:5432/talentx?schema=public&connection_limit=20&pool_timeout=15
+      JWT_SECRET: ${JWT_SECRET:?run deploy/init-env.sh first}
+      APP_ORIGINS: ${APP_ORIGINS:-https://talentx.gptcpalakkad.ac.in}
+      INITIAL_SUPERADMIN_USERNAME: ${INITIAL_SUPERADMIN_USERNAME:-}
+      INITIAL_SUPERADMIN_PASSWORD: ${INITIAL_SUPERADMIN_PASSWORD:-}
+      OWNER_INITIAL_PASSWORD: ${OWNER_INITIAL_PASSWORD:-}
+      INSTITUTION_NAME: ${INSTITUTION_NAME:-Institution}
+      STUDENT_PHOTO_DIR: /data/photos
+      BACKUP_DIR: /data/backups
+      TZ: Asia/Kolkata
+    volumes:
+      - photos:/data/photos
+      - backups:/data/backups
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-6100}:80"
+
+volumes:
+  db:
+  photos:
+  backups:

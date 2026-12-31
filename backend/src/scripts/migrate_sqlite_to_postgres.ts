@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { prisma, pool, closeDB, OFFICIAL_DEPARTMENTS } from '../db/database';
+import { createChestRange } from '../lib/chestAllocation';
 
 export interface TableCountReport {
   table: string;
@@ -179,7 +180,10 @@ export async function migrateSqliteToPostgres(
           await tx.admin.deleteMany();
           await tx.judge.deleteMany();
           await tx.user.deleteMany();
-          await tx.department.deleteMany();
+          // Official departments stay, so they keep their chest number ranges.
+          const official = OFFICIAL_DEPARTMENTS.map((d) => d.code);
+          await tx.chestNumberRange.deleteMany({ where: { department_code: { notIn: official } } });
+          await tx.department.deleteMany({ where: { code: { notIn: official } } });
         }
 
         // 1. Departments (official + any legacy department codes present in SQLite)
@@ -195,6 +199,9 @@ export async function migrateSqliteToPostgres(
             update: {},
             create: { code, name, is_active: true },
           });
+          if (!(await tx.chestNumberRange.findUnique({ where: { department_code: code } }))) {
+            await createChestRange(tx, code);
+          }
         }
         track('departments', deptSet.size, 0);
 

@@ -43,6 +43,8 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   const admin = await login('admin1', 'Admin@123');
   const badmintonCat = await pool.query("SELECT id FROM categories WHERE name = 'Badminton Boys Singles' LIMIT 1");
   assert.ok(badmintonCat.rows[0]);
+  // Events belong to a boys or a girls division, so both arts entrants below are girls.
+  const artsCatId = (await pool.query("SELECT id FROM categories WHERE name = 'Arts – Girls'")).rows[0].id;
   const sa = await login('superadmin', 'Admin@123');
   const judge1 = await login('judge1', 'Judge@123');
   await pool.query("UPDATE judges SET email='j1@test.local', phone='9000000001' WHERE user_id=(SELECT id FROM users WHERE username='judge1')");
@@ -98,7 +100,7 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   assert.equal(overwriteRes.data.updated, 1);
 
   const ceImp = await request('/students/import', 'POST', {
-    students: [{ password: 'TestPassword@2026', name: 'Charlie CE', prn: 'PRNCE2601', department_code: 'CE', semester: 1, gender: 'male' }],
+    students: [{ password: 'TestPassword@2026', name: 'Charlie CE', prn: 'PRNCE2601', department_code: 'CE', semester: 1, gender: 'female' }],
   }, admin);
   assert.equal(ceImp.status, 200);
   assert.equal(ceImp.data.created, 1);
@@ -149,7 +151,7 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   }, admin)).status, 409);
 
   const artsEv = await request('/events', 'POST', {
-    name: 'Classical Solo Dance', category_id: 1, date: futureDate(4), time: '14:00', venue: 'Stage 1',
+    name: 'Classical Solo Dance', category_id: artsCatId, date: futureDate(4), time: '14:00', venue: 'Stage 1',
     academic_year: '2026-2027', registration_deadline: futureDate(1),
     first_place_points: 10, second_place_points: 6, third_place_points: 3,
   }, admin);
@@ -204,7 +206,7 @@ test('department leaderboard, activity timeline, calendar, certificate verificat
   assert.equal(ceEntry.arts_points, 6);
   assert.equal(ceEntry.sports_points, 0);
 
-  const artsOnlyLb = await request('/points/departments?category_id=1', 'GET', undefined, admin);
+  const artsOnlyLb = await request(`/points/departments?category_id=${artsCatId}`, 'GET', undefined, admin);
   const cheArtsOnly = artsOnlyLb.data.find((d) => d.department_code === 'CHE');
   assert.equal(cheArtsOnly.arts_points, 10);
   assert.equal(cheArtsOnly.sports_points, 0);
