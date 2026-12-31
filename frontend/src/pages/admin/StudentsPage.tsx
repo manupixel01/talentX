@@ -371,6 +371,8 @@ export function StudentsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [confirmResetId, setConfirmResetId] = useState<Student | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<Student | null>(null);
+  const [confirmPermanentDelete, setConfirmPermanentDelete] = useState<Student | null>(null);
+  const [permanentDeleteText, setPermanentDeleteText] = useState('');
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const navigate = useNavigate();
@@ -427,6 +429,32 @@ export function StudentsPage() {
       toast.error(err.response?.data?.error || 'Failed to deactivate student');
       setConfirmDeactivate(null);
     }
+  });
+
+  const canPermanentlyDelete = user?.role === 'admin' || user?.role === 'superadmin';
+  const permanentDeleteMut = useMutation({
+    mutationFn: (id: number) => api.post(`/students/${id}/permanent-delete`, { confirmation: 'DELETE' }),
+    onSuccess: (res, id) => {
+      if (res.data?.photoCleanupPending) {
+        toast.error('Student was deleted, but profile photo storage cleanup needs attention');
+      } else {
+        toast.success('Student identifying information permanently removed');
+      }
+      setConfirmPermanentDelete(null);
+      setPermanentDeleteText('');
+      setSelectedIds(prev => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['student', String(id)] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['tutor-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['dept-leaderboard'] });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.error || 'Failed to permanently delete student')
   });
 
   const bulkDeleteMut = useMutation({
@@ -608,7 +636,7 @@ export function StudentsPage() {
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className={`grid ${canPermanentlyDelete ? 'grid-cols-4' : 'grid-cols-3'} gap-2`}>
                 <button onClick={() => navigate(s.id.toString())} className="min-h-11 rounded-lg border border-gray-200 bg-white text-gray-700 flex items-center justify-center gap-1.5 text-sm font-medium"><Eye size={16} /> View</button>
                 <button onClick={() => setConfirmResetId(s)} className="min-h-11 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 flex items-center justify-center gap-1.5 text-sm font-medium"><RotateCcw size={16} /> Reset</button>
                 <button
@@ -618,6 +646,13 @@ export function StudentsPage() {
                 >
                   <Trash2 size={16} /> {s.is_active ? 'Deactivate' : 'Inactive'}
                 </button>
+                {canPermanentlyDelete && <button
+                  onClick={() => { setPermanentDeleteText(''); setConfirmPermanentDelete(s); }}
+                  disabled={permanentDeleteMut.isPending}
+                  className="min-h-11 rounded-lg border border-red-300 bg-red-100 text-red-800 flex items-center justify-center gap-1.5 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 size={15} /> Delete forever
+                </button>}
               </div>
             </article>
           ))}
@@ -681,6 +716,15 @@ export function StudentsPage() {
                       >
                         <Trash2 size={12} />
                       </button>
+                      {canPermanentlyDelete && <button
+                        onClick={() => { setPermanentDeleteText(''); setConfirmPermanentDelete(s); }}
+                        disabled={permanentDeleteMut.isPending}
+                        className="btn-sm btn-danger flex items-center gap-1 border-2 border-red-700"
+                        title="Permanently Delete Student"
+                        aria-label={`Permanently delete ${s.name}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -758,6 +802,55 @@ export function StudentsPage() {
         confirmLabel="Deactivate Selected"
         isLoading={bulkDeleteMut.isPending}
       />
+
+      <Modal
+        isOpen={!!confirmPermanentDelete}
+        onClose={() => {
+          if (permanentDeleteMut.isPending) return;
+          setConfirmPermanentDelete(null);
+          setPermanentDeleteText('');
+        }}
+        title="Permanently Delete Student"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <p className="font-semibold">This permanently removes the selected student’s identifying information and login access.</p>
+            <p className="mt-2">Historical results, certificates, registrations, attendance, and championship records will remain anonymized.</p>
+            <p className="mt-2 font-semibold">{confirmPermanentDelete?.name} · PRN {confirmPermanentDelete?.prn || '—'}</p>
+          </div>
+          <div>
+            <label htmlFor="permanent-delete-confirmation" className="form-label">Type DELETE to confirm</label>
+            <input
+              id="permanent-delete-confirmation"
+              className="form-input"
+              value={permanentDeleteText}
+              onChange={event => setPermanentDeleteText(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={permanentDeleteMut.isPending}
+            />
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => { setConfirmPermanentDelete(null); setPermanentDeleteText(''); }}
+              disabled={permanentDeleteMut.isPending}
+              className="btn-secondary flex-1"
+            >Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmPermanentDelete && permanentDeleteText === 'DELETE' && !permanentDeleteMut.isPending) {
+                  permanentDeleteMut.mutate(confirmPermanentDelete.id);
+                }
+              }}
+              disabled={permanentDeleteText !== 'DELETE' || permanentDeleteMut.isPending}
+              className="btn-danger flex-1"
+            >{permanentDeleteMut.isPending ? 'Deleting...' : 'Permanently Delete'}</button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

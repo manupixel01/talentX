@@ -4,7 +4,7 @@ import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
-import { authenticateToken, requireStudentManager, requireStudent } from '../middleware/auth';
+import { authenticateToken, requireRole, requireStudentManager, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, formatChestNumber, getBranchClassification } from '../lib/studentLogic';
 import { allocateChestNumber, currentChestYear, nextAvailableChestNumber, ChestAllocationError } from '../lib/chestAllocation';
@@ -45,6 +45,10 @@ function serializeStudentRow(row: any) {
     must_change_password: row.must_change_password === undefined ? undefined : row.must_change_password ? 1 : 0,
     total_points: row.total_points !== undefined ? Number(row.total_points || 0) : undefined,
   };
+}
+
+function isPermanentlyDeletedStudent(student: { student_id?: string | null } | null | undefined): boolean {
+  return !!student && String(student.student_id || '').startsWith('DELETED-');
 }
 
 const photoBodyParser = express.raw({ type: 'application/octet-stream', limit: STUDENT_PHOTO_MAX_BYTES });
@@ -141,10 +145,22 @@ async function removeStudentPhoto(student: { id: number; photo: string | null },
   return res.json({ success: true, photo_url: null });
 }
 
+type StudentHistoricalSummary = {
+  eventRegistrations: number;
+  results: number;
+  scores: number;
+  certificates: number;
+  groupLeaderships: number;
+  groupMemberships: number;
+  teamCaptaincies: number;
+  teamMemberships: number;
+  totalHistoricalRecords: number;
+};
+
 async function getStudentHistoricalSummary(
   studentId: number,
   client: { query: (sql: string, params: any[]) => Promise<{ rows: any[] }> } | Prisma.TransactionClient = pool
-) {
+): Promise<StudentHistoricalSummary> {
   if ('query' in client) {
     const { rows } = await client.query(
       `SELECT
@@ -160,7 +176,7 @@ async function getStudentHistoricalSummary(
     );
     const counts = rows[0] as Record<string, number>;
     const totalHistoricalRecords = Object.values(counts).reduce((sum, n) => sum + Number(n || 0), 0);
-    return { ...counts, totalHistoricalRecords };
+    return { ...counts, totalHistoricalRecords } as StudentHistoricalSummary;
   }
 
   const [
@@ -226,7 +242,7 @@ router.get('/export/csv', authenticateToken, requireStudentManager, async (req: 
       `SELECT s.*, u.username, CASE WHEN u.is_active THEN 1 ELSE 0 END AS is_active
        FROM students s
        JOIN users u ON s.user_id = u.id
-       WHERE ($1::text IS NULL OR s.department_code = $1)`,
+       WHERE s.student_id NOT LIKE 'DELETED-%' AND ($1::text IS NULL OR s.department_code = $1)`,
       [deptFilter]
     );
 
@@ -371,9 +387,9 @@ router.get('/:id/photo', authenticateToken, async (req: any, res) => {
   try {
     const student = await prisma.student.findUnique({
       where: { id: studentId },
-      select: { id: true, user_id: true, department_code: true, photo: true },
+      select: { id: true, user_id: true, student_id: true, department_code: true, photo: true },
     });
-    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!student || isPermanentlyDeletedStudent(student)) return res.status(404).json({ error: 'Student not found' });
     if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to view this profile photo' });
     return sendStudentPhoto(student.photo, res);
   } catch {
@@ -387,9 +403,9 @@ router.put('/:id/photo', authenticateToken, requireStudentManager, parsePhotoBod
   try {
     const student = await prisma.student.findUnique({
       where: { id: studentId },
-      select: { id: true, user_id: true, department_code: true, photo: true },
+      select: { id: true, user_id: true, student_id: true, department_code: true, photo: true },
     });
-    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!student || isPermanentlyDeletedStudent(student)) return res.status(404).json({ error: 'Student not found' });
     if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to update this profile photo' });
     return updateStudentPhoto(student, req, res);
   } catch {
@@ -403,9 +419,9 @@ router.delete('/:id/photo', authenticateToken, requireStudentManager, async (req
   try {
     const student = await prisma.student.findUnique({
       where: { id: studentId },
-      select: { id: true, user_id: true, department_code: true, photo: true },
+      select: { id: true, user_id: true, student_id: true, department_code: true, photo: true },
     });
-    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!student || isPermanentlyDeletedStudent(student)) return res.status(404).json({ error: 'Student not found' });
     if (!canReadStudentPhoto(req.user, student)) return res.status(403).json({ error: 'You are not authorized to update this profile photo' });
     return removeStudentPhoto(student, req, res);
   } catch {
@@ -424,7 +440,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
               (SELECT COALESCE(SUM(points_awarded), 0)::int FROM results WHERE student_id = s.id AND finalized = true) AS total_points
        FROM students s
        JOIN users u ON s.user_id = u.id
-       WHERE s.id = $1`,
+       WHERE s.id = $1 AND s.student_id NOT LIKE 'DELETED-%'`,
       [studentId]
     );
     const student = serializeStudentRow(rows[0]);
@@ -530,6 +546,7 @@ router.get('/', authenticateToken, requireStudentManager, async (req: any, res) 
     } else if (statusFilter !== 'all') {
       conditions.push('u.is_active = true');
     }
+    conditions.push("s.student_id NOT LIKE 'DELETED-%'");
 
     const where = `WHERE ${conditions.join(' AND ')}`;
     const baseQuery = `FROM students s JOIN users u ON s.user_id = u.id ${where}`;
@@ -698,9 +715,9 @@ router.put('/:id', authenticateToken, requireStudentManager, async (req: any, re
     const outcome = await prisma.$transaction(async (tx) => {
       const student = await tx.student.findUnique({
         where: { id },
-        select: { user_id: true, department_code: true, department_name: true, semester: true, chest_number: true },
+        select: { user_id: true, student_id: true, department_code: true, department_name: true, semester: true, chest_number: true },
       });
-      if (!student) return { status: 404 as const, error: 'Not found' };
+      if (!student || isPermanentlyDeletedStudent(student)) return { status: 404 as const, error: 'Not found' };
 
       const targetDeptCode = requestedDept?.code || student.department_code || DEPARTMENTS[0].code;
       const targetDeptObj =
@@ -782,12 +799,13 @@ router.delete('/:id', authenticateToken, requireStudentManager, async (req: any,
         user_id: true,
         name: true,
         prn: true,
+        student_id: true,
         department_code: true,
         user: { select: { is_active: true } },
       },
     });
 
-    if (!student) return res.status(404).json({ error: 'Student not found' });
+    if (!student || isPermanentlyDeletedStudent(student)) return res.status(404).json({ error: 'Student not found' });
     if (req.user.role === 'tutor' && (!req.user.departmentCode || student.department_code !== req.user.departmentCode)) {
       return res.status(403).json({ error: 'You can only manage students in your assigned department' });
     }
@@ -825,6 +843,253 @@ router.delete('/:id', authenticateToken, requireStudentManager, async (req: any,
   }
 });
 
+// Permanently remove one student's identifying information while keeping an
+// anonymized tombstone for historical foreign keys (results, certificates,
+// teams, and championship records).
+router.post('/:id/permanent-delete', authenticateToken, requireRole('admin', 'superadmin'), async (req: any, res) => {
+  const studentId = Number(req.params.id);
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    return res.status(400).json({ error: 'Invalid student ID' });
+  }
+  if (req.body?.confirmation !== 'DELETE') {
+    return res.status(400).json({ error: 'Type DELETE to confirm permanent deletion' });
+  }
+
+  let photoToDelete: string | null = null;
+  let photoCleanupPending = false;
+  try {
+    const anonymizedPasswordHash = await hashPassword(`${randomUUID()}${randomUUID()}`);
+    const outcome = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM students WHERE id = ${studentId} FOR UPDATE
+      `;
+      if (!locked.length) return { status: 404 as const, error: 'Student not found' };
+
+      const student = await tx.student.findUnique({
+        where: { id: studentId },
+        select: { id: true, user_id: true, photo: true, student_id: true },
+      });
+      if (!student) return { status: 404 as const, error: 'Student not found' };
+      if (isPermanentlyDeletedStudent(student)) return { status: 409 as const, error: 'Student has already been permanently deleted' };
+      photoToDelete = student.photo;
+
+      const eventRegistrations = await tx.eventRegistration.findMany({
+        where: { student_id: student.id },
+        select: { id: true, event_id: true },
+      });
+      const registrationNotificationIds = eventRegistrations.flatMap((registration) => [
+        String(registration.id),
+        `${registration.event_id}-${student.id}`,
+        `${student.id}-${registration.event_id}`,
+      ]);
+      const [groupLeaders, groupMemberships, teamMemberships, captainedTeams] = await Promise.all([
+        tx.groupRegistration.findMany({ where: { leader_student_id: student.id }, select: { id: true } }),
+        tx.groupMember.findMany({ where: { student_id: student.id }, select: { group_id: true } }),
+        tx.sportsTeamMember.findMany({ where: { student_id: student.id }, select: { id: true, team_id: true } }),
+        tx.sportsTeam.findMany({ where: { captain_student_id: student.id }, select: { id: true } }),
+      ]);
+      const relatedGroupIds = Array.from(new Set([
+        ...groupLeaders.map((group) => group.id),
+        ...groupMemberships.map((membership) => membership.group_id),
+      ]));
+      const relatedTeamIds = Array.from(new Set([
+        ...captainedTeams.map((team) => team.id),
+        ...teamMemberships.map((membership) => membership.team_id),
+      ]));
+      const relatedTeamMembershipAuditIds = teamMemberships.flatMap((membership) => [
+        String(membership.id),
+        `${membership.team_id}-${student.id}`,
+      ]);
+
+      const [history, attendanceRecords, chestAllocations, certificateVerifications, withdrawalRequests, sessions, notifications] =
+        await Promise.all([
+          getStudentHistoricalSummary(student.id, tx),
+          tx.attendance.count({ where: { student_id: student.id } }),
+          tx.chestNumberAllocation.count({ where: { student_id: student.id } }),
+          tx.certificateVerification.count({ where: { certificate: { student_id: student.id } } }),
+          tx.withdrawalRequest.count({ where: { registration: { student_id: student.id } } }),
+          tx.session.count({ where: { user_id: student.user_id } }),
+          tx.notification.count({
+            where: {
+              OR: [
+                { user_id: student.user_id },
+                { entity_type: { in: ['student', 'students'] }, entity_id: String(student.id) },
+                ...(registrationNotificationIds.length
+                  ? [{ entity_type: 'event_registration', entity_id: { in: registrationNotificationIds } }]
+                  : []),
+                ...(relatedGroupIds.length
+                  ? [{ entity_type: 'group_registration', entity_id: { in: relatedGroupIds.map(String) } }]
+                  : []),
+                ...(relatedTeamIds.length
+                  ? [{ entity_type: 'sports_team', entity_id: { in: relatedTeamIds.map(String) } }]
+                  : []),
+              ],
+            },
+          }),
+        ]);
+
+      await tx.chestNumberAllocation.deleteMany({ where: { student_id: student.id } });
+      await tx.notification.deleteMany({
+        where: {
+          OR: [
+            { user_id: student.user_id },
+            { entity_type: { in: ['student', 'students'] }, entity_id: String(student.id) },
+            ...(registrationNotificationIds.length
+              ? [{ entity_type: 'event_registration', entity_id: { in: registrationNotificationIds } }]
+              : []),
+            ...(relatedGroupIds.length
+              ? [{ entity_type: 'group_registration', entity_id: { in: relatedGroupIds.map(String) } }]
+              : []),
+            ...(relatedTeamIds.length
+              ? [{ entity_type: 'sports_team', entity_id: { in: relatedTeamIds.map(String) } }]
+              : []),
+          ],
+        },
+      });
+
+      // Scrub user-authored or student-specific free text without changing
+      // roster identity/status fields protected by the competition lock.
+      await tx.eventRegistration.updateMany({
+        where: { student_id: student.id },
+        data: { withdrawal_reason: null, rejection_reason: null },
+      });
+      await tx.withdrawalRequest.updateMany({
+        where: { registration: { student_id: student.id } },
+        data: { reason: null, rejection_reason: null },
+      });
+      await tx.groupRegistration.updateMany({
+        where: { leader_student_id: student.id },
+        data: { team_name: null },
+      });
+      await tx.score.updateMany({ where: { student_id: student.id }, data: { remarks: null } });
+      await tx.attendance.updateMany({ where: { student_id: student.id }, data: { notes: null } });
+      await tx.certificate.updateMany({ where: { student_id: student.id }, data: { revoke_reason: null } });
+      await tx.certificateVerification.updateMany({
+        where: { certificate: { student_id: student.id } },
+        data: { notes: null },
+      });
+      await tx.auditLog.updateMany({
+        where: {
+          OR: [
+            { user_id: student.user_id },
+            { entity_type: { in: ['student', 'students'] }, entity_id: String(student.id) },
+            ...(registrationNotificationIds.length
+              ? [{ entity_type: { in: ['event_registration', 'event_registrations'] }, entity_id: { in: registrationNotificationIds } }]
+              : []),
+            ...(relatedGroupIds.length
+              ? [{ entity_type: { in: ['group_registration', 'group_registrations', 'group_members'] }, entity_id: { in: relatedGroupIds.map(String) } }]
+              : []),
+            ...(relatedTeamMembershipAuditIds.length
+              ? [{ entity_type: 'sports_team_members', entity_id: { in: relatedTeamMembershipAuditIds } }]
+              : []),
+          ],
+        },
+        data: {
+          details: 'Identifying details removed by permanent student deletion',
+          change_data: Prisma.DbNull,
+          correction_reason: null,
+        },
+      });
+
+      const anonymizedId = randomUUID().replace(/-/g, '');
+      await tx.student.update({
+        where: { id: student.id },
+        data: {
+          student_id: `DELETED-${anonymizedId}`,
+          prn: `DELETED-${anonymizedId}`,
+          admission_number: null,
+          name: 'Deleted Student',
+          photo: null,
+          department_code: null,
+          department_name: null,
+          branch_code: null,
+          branch_name: null,
+          class_course: null,
+          division: null,
+          semester: 1,
+          gender: null,
+          date_of_birth: null,
+          phone: null,
+          email: null,
+          chest_number: null,
+        },
+      });
+      await tx.user.update({
+        where: { id: student.user_id },
+        data: {
+          username: `deleted_student_${anonymizedId}`,
+          email: null,
+          password_hash: anonymizedPasswordHash,
+          is_active: false,
+          must_change_password: false,
+          approval_status: 'rejected',
+          student_approval_requested_at: null,
+          student_approval_decided_by: null,
+          student_approval_decided_at: null,
+          student_rejection_reason: null,
+          failed_login_attempts: 0,
+          locked_until: null,
+        },
+      });
+      await tx.session.deleteMany({ where: { user_id: student.user_id } });
+
+      const deletedRecords = { sessions, notifications, chestAllocations };
+      const anonymizedRecords = {
+        eventRegistrations: history.eventRegistrations,
+        groupLeaderships: history.groupLeaderships,
+        groupMemberships: history.groupMemberships,
+        scores: history.scores,
+        results: history.results,
+        certificates: history.certificates,
+        certificateVerifications,
+        attendanceRecords,
+        teamCaptaincies: history.teamCaptaincies,
+        teamMemberships: history.teamMemberships,
+        withdrawalRequests,
+      };
+
+      await logAction(
+        req.user.id,
+        'PERMANENT_DELETE',
+        'student',
+        String(student.id),
+        'Student identifying information permanently removed; historical records anonymized',
+        tx,
+        { changeData: { deletedRecords, anonymizedRecords } }
+      );
+
+      return { status: 200 as const, deletedRecords, anonymizedRecords };
+    }, { timeout: 30000 });
+
+    if (outcome.status !== 200) return res.status(outcome.status).json({ error: outcome.error });
+    if (photoToDelete && isManagedStudentPhoto(photoToDelete)) {
+      try {
+        await deleteStudentPhoto(photoToDelete);
+      } catch {
+        // The database has already committed. Keep the account tombstoned and
+        // report the storage cleanup separately so the caller does not retry
+        // the destructive operation against an already-deleted student.
+        photoCleanupPending = true;
+        console.error('Student photo cleanup failed after permanent deletion', { studentId });
+      }
+    }
+    invalidateCachePrefix('points:');
+    res.json({
+      success: true,
+      mode: 'permanently_deleted',
+      studentId,
+      photoCleanupPending,
+      deletedRecords: outcome.deletedRecords,
+      anonymizedRecords: outcome.anonymizedRecords,
+      message: 'Student identifying information permanently removed. Historical competition records were anonymized and retained.',
+    });
+  } catch (e: any) {
+    res.status(isRosterLockedError(e) ? 409 : 500).json({
+      error: isRosterLockedError(e) ? 'Could not safely anonymize a locked competition registration' : 'Failed to permanently delete student',
+    });
+  }
+});
+
 router.post('/bulk-delete', authenticateToken, requireStudentManager, async (req: any, res) => {
   const { studentIds } = req.body || {};
   if (!Array.isArray(studentIds) || studentIds.length === 0) {
@@ -850,12 +1115,13 @@ router.post('/bulk-delete', authenticateToken, requireStudentManager, async (req
             user_id: true,
             name: true,
             prn: true,
+            student_id: true,
             department_code: true,
             user: { select: { is_active: true } },
           },
         });
 
-        if (!student) {
+        if (!student || isPermanentlyDeletedStudent(student)) {
           throw Object.assign(new Error(`Student ID ${id} not found`), { statusCode: 404 });
         }
         if (req.user.role === 'tutor' && (!req.user.departmentCode || student.department_code !== req.user.departmentCode)) {
@@ -905,8 +1171,8 @@ router.post('/:id/reset-password', authenticateToken, requireStudentManager, asy
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Not found' });
   try {
-    const student = await prisma.student.findUnique({ where: { id }, select: { user_id: true, department_code: true } });
-    if (!student) return res.status(404).json({ error: 'Not found' });
+    const student = await prisma.student.findUnique({ where: { id }, select: { user_id: true, student_id: true, department_code: true } });
+    if (!student || isPermanentlyDeletedStudent(student)) return res.status(404).json({ error: 'Not found' });
     if (req.user.role === 'tutor' && student.department_code !== req.user.departmentCode) {
       return res.status(403).json({ error: 'You can only manage students in your assigned department' });
     }
@@ -970,7 +1236,7 @@ async function validateImportRows(rawRows: any[], user: any): Promise<ValidatedI
     const { rows: existingRows } = await pool.query(
       `SELECT id, name, department_code, LOWER(prn) AS prn_lower
        FROM students
-       WHERE LOWER(prn) = ANY($1::text[])`,
+       WHERE student_id NOT LIKE 'DELETED-%' AND LOWER(prn) = ANY($1::text[])`,
       [prnsToCheck]
     );
     for (const r of existingRows) {
@@ -1242,9 +1508,9 @@ router.post('/bulk-update', authenticateToken, requireStudentManager, async (req
       for (const id of normalizedIds) {
         const student = await tx.student.findUnique({
           where: { id },
-          select: { id: true, user_id: true, department_code: true, semester: true, chest_number: true },
+          select: { id: true, user_id: true, student_id: true, department_code: true, semester: true, chest_number: true },
         });
-        if (!student) continue;
+        if (!student || isPermanentlyDeletedStudent(student)) continue;
         if (req.user.role === 'tutor' && student.department_code !== req.user.departmentCode) {
           throw new Error('You can only update students in your assigned department');
         }
