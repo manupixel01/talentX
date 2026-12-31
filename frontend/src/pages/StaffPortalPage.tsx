@@ -26,7 +26,7 @@ export default function StaffPortalPage() {
       <div className="tx-auth-tools"><ThemeControl /></div>
       <div className="mx-auto w-full max-w-5xl">
         <header className="mb-8 text-center sm:mb-10">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-700 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30">
             <Award size={34} className="text-white" />
           </div>
           <Link to="/login" className="tx-auth-title text-3xl font-extrabold tracking-tight sm:text-4xl">TalentX</Link>
@@ -50,7 +50,7 @@ export default function StaffPortalPage() {
 
         <footer className="mt-7 flex flex-wrap items-center justify-center gap-5 text-sm">
           <Link to="/login" className="inline-flex items-center gap-1.5 tx-auth-link transition-colors"><GraduationCap size={16} /> Back to Main Login</Link>
-          <Link to="/verify-certificate" className="text-slate-300 underline decoration-white/30 underline-offset-4 transition-colors hover:text-white">Verify Certificate</Link>
+          <Link to="/verify-certificate" className="tx-auth-link underline underline-offset-4 transition-colors">Verify Certificate</Link>
         </footer>
       </div>
     </main>

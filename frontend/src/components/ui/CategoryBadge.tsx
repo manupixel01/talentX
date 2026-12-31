@@ -5,5 +5,6 @@ export function CategoryBadge({ name, color }: { name?: string; color?: string }
     'Sports': 'badge-green',
     'Track & Field': 'badge-amber',
   };
-  return <span className={colorMap[name] || 'badge-gray'}>{name}</span>;
+  const baseName = name.replace(/\s*[-–—]\s*(Boys|Girls)$/i, '');
+  return <span className={colorMap[baseName] || 'badge-gray'}>{name}</span>;
 }

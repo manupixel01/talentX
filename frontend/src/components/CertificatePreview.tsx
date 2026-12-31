@@ -22,6 +22,9 @@ interface CertificatePreviewProps {
 const positionColors: Record<string, string> = {
   first: '#F59E0B', second: '#9CA3AF', third: '#D97706', participation: '#6366F1', special: '#EC4899',
 };
+const positionInk: Record<string, string> = {
+  first: '#92400E', second: '#475569', third: '#92400E', participation: '#4338CA', special: '#BE185D',
+};
 
 interface CertificateSheetProps {
   cert: Certificate;
@@ -35,6 +38,7 @@ const CertificateSheet = forwardRef<HTMLDivElement, CertificateSheetProps>(funct
   { cert, institutionName, assets, photoUrl, bulk = false }, ref
 ) {
   const color = positionColors[cert.cert_type] || '#6366F1';
+  const ink = positionInk[cert.cert_type] || '#4338CA';
   return (
     <div ref={ref} style={{
       boxSizing: 'border-box', width: bulk ? 1000 : '100%', minWidth: bulk ? 1000 : 560, minHeight: bulk ? 700 : 480,
@@ -60,14 +64,14 @@ const CertificateSheet = forwardRef<HTMLDivElement, CertificateSheetProps>(funct
         {cert.cert_type === 'first' ? '🥇' : cert.cert_type === 'second' ? '🥈' : cert.cert_type === 'third' ? '🥉' : '🏆'}
       </div>
       <h1 style={{ fontSize: 13, letterSpacing: 4, color: '#6B7280', textTransform: 'uppercase', marginBottom: 4 }}>{institutionName}</h1>
-      <h2 style={{ fontSize: 28, fontWeight: 'bold', color, marginBottom: 8 }}>Certificate of Achievement</h2>
+      <h2 style={{ fontSize: 28, fontWeight: 'bold', color: ink, marginBottom: 8 }}>Certificate of Achievement</h2>
       <div style={{ width: 80, height: 3, background: color, margin: '0 auto 16px' }} />
       <p style={{ fontSize: 14, color: '#6B7280', marginBottom: 8 }}>This is to proudly certify that</p>
 
       {photoUrl ? (
         <img data-certificate-field="photo" src={photoUrl} alt={`${cert.student_name || 'Student'} profile`} width={88} height={88} decoding="async" style={{ width: 88, height: 88, borderRadius: '50%', objectFit: 'cover', border: `3px solid ${color}`, margin: '0 auto 8px', display: 'block' }} />
       ) : (
-        <div data-certificate-field="photo-placeholder" aria-label="Student photo unavailable" style={{ width: 88, height: 88, borderRadius: '50%', background: '#EEF2FF', color, border: `3px solid ${color}`, margin: '0 auto 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', font: 'bold 36px Arial, sans-serif' }}>
+        <div data-certificate-field="photo-placeholder" aria-label="Student photo unavailable" style={{ width: 88, height: 88, borderRadius: '50%', background: '#EEF2FF', color: ink, border: `3px solid ${color}`, margin: '0 auto 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', font: 'bold 36px Arial, sans-serif' }}>
           {(cert.student_name || '?').trim().charAt(0).toUpperCase()}
         </div>
       )}
@@ -79,7 +83,7 @@ const CertificateSheet = forwardRef<HTMLDivElement, CertificateSheetProps>(funct
       </p>
 
       <p style={{ fontSize: 15, color: '#374151', marginBottom: 8 }}>
-        has achieved <strong style={{ color }}>{getCertTypeLabel(cert.cert_type)}</strong> in the event
+        has achieved <strong style={{ color: ink }}>{getCertTypeLabel(cert.cert_type)}</strong> in the event
       </p>
       <h4 data-certificate-field="event-name" style={{ fontSize: 22, fontWeight: 'bold', color: '#1F2937', marginBottom: 4 }}>{cert.event_name}</h4>
       <p data-certificate-field="category-name" style={{ fontSize: 13, color: '#6B7280', marginBottom: 24 }}>Category: {cert.category_name}</p>
@@ -93,7 +97,7 @@ const CertificateSheet = forwardRef<HTMLDivElement, CertificateSheetProps>(funct
         </div>
         <div style={{ textAlign: 'center' }}>
           <p data-certificate-field="issued-date" style={{ fontSize: 12, color: '#6B7280' }}>Date: {formatDate(cert.issued_at)}</p>
-          <p data-certificate-field="certificate-id" style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}>TalentX · Cert ID: {cert.cert_id}</p>
+          <p data-certificate-field="certificate-id" style={{ fontSize: 11, color: '#4B5563', marginTop: 4 }}>TalentX · Cert ID: {cert.cert_id}</p>
           {cert.verification_code && <p data-certificate-field="verification-code" style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>Verify: {cert.verification_code}</p>}
           {cert.status === 'revoked' && <p data-certificate-field="status" style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold', marginTop: 4 }}>REVOKED</p>}
         </div>

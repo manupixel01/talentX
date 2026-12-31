@@ -8,7 +8,7 @@ import { authenticateToken, isAdminEquivalentRole, isSuperAdminOrOwner, requireA
 import { logAction } from '../middleware/audit';
 import { decideStudentAccount, hasStudentApprovalHistory } from '../lib/studentApproval';
 import { invalidateCachePrefix } from '../lib/cache';
-import { DEPARTMENTS, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
+import { DEPARTMENTS, getBranchClassification } from '../lib/studentLogic';
 import { JWT_SECRET } from '../config';
 import {
   ACCOUNT_LOCKOUT_DURATION_MS,
@@ -318,7 +318,6 @@ router.post('/register', async (req: any, res: Response) => {
         throw duplicateEmailError;
       }
 
-      const chest_number = await generateChestNumber(officialDept.code, semInt, tx);
       const baseUsername = cleanName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
       const tempUsername = `__pending_${randomUUID()}`;
 
@@ -368,7 +367,7 @@ router.post('/register', async (req: any, res: Response) => {
           date_of_birth: parsedDateOfBirth,
           phone: cleanPhone,
           email: cleanEmail,
-          chest_number,
+          chest_number: null,
         },
       });
 

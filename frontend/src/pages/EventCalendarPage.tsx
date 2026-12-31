@@ -198,7 +198,7 @@ export function EventCalendarPage() {
     const st = typeStyles[item.event_type] || typeStyles.general;
     const isCancelled = item.status === 'cancelled';
     return (
-      <div key={item.uid} className={`p-1.5 rounded-md border text-[11px] space-y-0.5 ${isCancelled ? 'bg-red-50/70 border-red-200 opacity-80' : 'bg-gray-50 border-gray-200'}`}>
+      <div key={item.uid} className={`p-1.5 rounded-md border text-[11px] space-y-0.5 ${isCancelled ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1 min-w-0">
             <span className={`badge ${st.badge} !text-[10px] !px-1.5 !py-0`}>{st.label}</span>
@@ -358,7 +358,7 @@ export function EventCalendarPage() {
                   <div
                     key={cell.iso}
                     className={`relative h-[66px] sm:h-[96px] lg:h-[112px] min-w-0 overflow-hidden p-0.5 sm:p-1.5 rounded-md sm:rounded-lg border ${
-                      cell.inMonth ? 'bg-white border-gray-100' : 'bg-gray-50/70 border-gray-100 opacity-60'
+                      cell.inMonth ? 'bg-white border-gray-100' : 'bg-gray-100 border-gray-200'
                     } ${isToday ? 'ring-2 ring-indigo-500 ring-inset' : ''} ${isSelected ? 'bg-indigo-50/70 border-indigo-300' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-0.5">

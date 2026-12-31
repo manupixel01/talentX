@@ -89,12 +89,12 @@ export default function StudentLayout() {
             className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
             <item.icon size={18} /><span>{item.label}</span>
             {item.label === 'My Registrations' && pendingInviteCount > 0 && (
-              <span className="ml-auto bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+              <span className="ml-auto bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
                 {pendingInviteCount}
               </span>
             )}
             {item.label === 'Sports Teams' && pendingTeamInviteCount > 0 && (
-              <span className="ml-auto bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+              <span className="ml-auto bg-amber-700 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
                 {pendingTeamInviteCount}
               </span>
             )}
@@ -177,7 +177,7 @@ export default function StudentLayout() {
                 <div className="relative">
                   <item.icon size={20} />
                   {badgeCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
+                    <span className="absolute -top-1.5 -right-2 bg-red-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
                       {badgeCount > 9 ? '9+' : badgeCount}
                     </span>
                   )}

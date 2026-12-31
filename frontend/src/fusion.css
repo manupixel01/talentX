@@ -30,6 +30,7 @@ a.card, button.card, .tx-lift {
 .tx-sidebar .text-gray-400, .tx-sidebar .text-slate-400, .tx-sidebar .text-emerald-300 {
   color: #aebdd4;
 }
+.tx-sidebar .text-gray-300, .tx-sidebar .text-indigo-300 { color: #c7d2fe; }
 .tx-sidebar .sidebar-link {
   position: relative;
   color: #b7c4d9;
@@ -137,10 +138,34 @@ body, .tx-topbar, .tx-theme-control, .tx-auth-card, .form-input, .table th, .tab
 }
 .form-input {
   color: rgb(var(--tx-gray-900));
-  border-color: rgb(var(--tx-gray-300));
+  border-color: rgb(var(--tx-control-border));
   transition: border-color 160ms, box-shadow 160ms, background-color 160ms;
 }
 .form-input::placeholder { color: rgb(var(--tx-gray-500)); }
+input::placeholder, textarea::placeholder { color: rgb(var(--tx-muted-ink)); opacity: 1; }
+select option { color: rgb(var(--tx-gray-900)); background: rgb(var(--tx-surface)); }
+.table-container { border-color: rgb(var(--tx-gray-300)); }
+.table td, .table th { border-color: rgb(var(--tx-gray-200)); }
+.table tr:last-child td { border-bottom-width: 0; }
+input[type="checkbox"], input[type="radio"] { accent-color: #4f46e5; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+.form-input:disabled, select:disabled, textarea:disabled, input:disabled:not([type="checkbox"]):not([type="radio"]) {
+  color: rgb(var(--tx-gray-600));
+  background-color: rgb(var(--tx-gray-100));
+  opacity: 1;
+  cursor: not-allowed;
+}
+button:disabled, button:disabled:hover {
+  color: rgb(var(--tx-gray-600));
+  background-color: rgb(var(--tx-gray-100));
+  background-image: none;
+  border-color: rgb(var(--tx-gray-300));
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
 .form-input[aria-invalid="true"] { border-color: #dc2626; animation: txValidation 180ms ease-out; }
 .table tbody tr { transition: background-color 140ms; }
 .table tr:hover td { background-color: rgb(var(--tx-gray-100) / .7); }
@@ -154,6 +179,7 @@ body, .tx-topbar, .tx-theme-control, .tx-auth-card, .form-input, .table th, .tab
   border-radius: .75rem;
 }
 .recharts-tooltip-label { color: rgb(var(--tx-gray-900)); }
+.recharts-default-tooltip .recharts-tooltip-item { color: rgb(var(--tx-gray-800)) !important; }
 
 @keyframes txDrift { from { transform: translate(0, 0); } to { transform: translate(12px, 16px); } }
 @keyframes txPanelIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }

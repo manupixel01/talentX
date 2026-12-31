@@ -6,7 +6,8 @@ import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } from '../db/database';
 import { authenticateToken, requireStudentManager, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
-import { DEPARTMENTS, formatChestNumber, getBranchClassification, generateChestNumber } from '../lib/studentLogic';
+import { DEPARTMENTS, formatChestNumber, getBranchClassification } from '../lib/studentLogic';
+import { allocateChestNumber, currentChestYear, nextAvailableChestNumber, ChestAllocationError } from '../lib/chestAllocation';
 import { invalidateCachePrefix } from '../lib/cache';
 import { hashPassword, validatePasswordStrength } from '../lib/security';
 import {
@@ -203,15 +204,13 @@ router.get('/next-chest', authenticateToken, requireStudentManager, async (req: 
       (typeof req.query.class_course === 'string' && req.query.class_course.trim()) ||
       '';
     const deptCode = req.user.role === 'tutor' ? req.user.departmentCode : queryDept.toUpperCase() || 'CHE';
-    const semInt = Math.max(1, Math.min(6, parseInt(String(req.query.semester || '1'), 10) || 1));
-    const seq = await prisma.chestNumberSequence.findUnique({
-      where: { department_code_semester: { department_code: deptCode, semester: semInt } },
-      select: { last_sequence: true },
+    const preview = await prisma.$transaction(async tx => {
+      const year = await currentChestYear(tx);
+      const range = await tx.chestNumberRange.findUnique({ where: { department_code: deptCode } });
+      return range ? nextAvailableChestNumber(tx, year, range.start_number, range.end_number) : null;
     });
-    const nextNum = (seq?.last_sequence || 0) + 1;
-    const prefix = `${deptCode}S${semInt}`;
-    const nextChest = `${prefix}${String(nextNum).padStart(4, '0')}`;
-    res.json({ chest_number: nextChest });
+    if (preview === null) return res.status(409).json({ error: `Chest range unavailable or exhausted for ${deptCode}` });
+    res.json({ chest_number: String(preview) });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }
@@ -605,7 +604,6 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
     const year = new Date().getFullYear();
 
     const created = await prisma.$transaction(async (tx) => {
-      const finalChest = await generateChestNumber(officialDept.code, semInt || 1, tx);
       const { branchCode, branchName } = getBranchClassification(officialDept.code, semInt || 1);
 
       const baseUser = cleanName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
@@ -642,9 +640,10 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
           date_of_birth: parseOptionalDate(date_of_birth),
           phone: phone || null,
           email: email || null,
-          chest_number: finalChest,
         },
       });
+
+      const finalChest = await allocateChestNumber(tx, sRes.id);
 
       await logAction(req.user.id, 'create_student', 'student', String(sRes.id), `Created student ${cleanName}`, tx);
       return { id: sRes.id, username, chest_number: finalChest };
@@ -653,6 +652,7 @@ router.post('/', authenticateToken, requireStudentManager, async (req: any, res)
     invalidateCachePrefix('points:');
     res.status(201).json({ success: true, ...created });
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
     }
@@ -722,10 +722,7 @@ router.put('/:id', authenticateToken, requireStudentManager, async (req: any, re
         return { status: 403 as const, error: 'You can only manage students in your assigned department' };
       }
 
-      let finalChestNumber = student.chest_number;
-      if (student.department_code !== targetDeptObj.code || student.semester !== finalSemester) {
-        finalChestNumber = await generateChestNumber(targetDeptObj.code, finalSemester, tx);
-      }
+      const finalChestNumber = student.chest_number;
 
       await tx.student.update({
         where: { id },
@@ -763,6 +760,7 @@ router.put('/:id', authenticateToken, requireStudentManager, async (req: any, re
     invalidateCachePrefix('points:');
     res.json({ success: true });
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     if (isUniqueViolation(e)) {
       return res.status(409).json({ error: 'Duplicate PRN, admission number, or username already exists' });
     }
@@ -1121,10 +1119,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
             const { branchCode, branchName } = getBranchClassification(row.department_code, row.semester);
             const cur = await tx.student.findUnique({ where: { id: row.existing_student_id } });
             if (cur) {
-              const deptChanged = cur.department_code !== row.department_code;
-              const semChanged = cur.semester !== row.semester;
-              const nextChest =
-                deptChanged || semChanged ? await generateChestNumber(row.department_code, row.semester, tx) : cur.chest_number;
+              const nextChest = cur.chest_number;
               await tx.student.update({
                 where: { id: row.existing_student_id },
                 data: {
@@ -1148,7 +1143,6 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
           }
 
           const { branchCode, branchName } = getBranchClassification(row.department_code, row.semester);
-          const chestNumber = await generateChestNumber(row.department_code, row.semester, tx);
           const baseUser = row.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'student';
           const tempUser = await tx.user.create({
             select: { id: true },
@@ -1170,7 +1164,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
           }
           await tx.user.update({ where: { id: tempUser.id }, select: { id: true }, data: { username } });
 
-          await tx.student.create({
+          const imported = await tx.student.create({
             data: {
               user_id: tempUser.id,
               student_id: studentId,
@@ -1188,9 +1182,9 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
               date_of_birth: parseOptionalDate(row.date_of_birth),
               phone: row.phone,
               email: row.email,
-              chest_number: chestNumber,
             },
           });
+          const chestNumber = await allocateChestNumber(tx, imported.id);
           createdStudents.push({
             name: row.name,
             prn: row.prn,
@@ -1214,6 +1208,7 @@ router.post('/import', authenticateToken, requireStudentManager, async (req: any
 
     res.json({ created, updated, skipped, errors, createdStudents });
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     res.status(isUniqueViolation(e) ? 409 : 500).json({
       error: isUniqueViolation(e) ? 'A student with these details already exists' : 'Could not import students',
     });
@@ -1257,10 +1252,9 @@ router.post('/bulk-update', authenticateToken, requireStudentManager, async (req
         if (semInt !== undefined && semInt !== student.semester) {
           const deptCode = student.department_code || 'CHE';
           const { branchCode, branchName } = getBranchClassification(deptCode, semInt);
-          const nextChest = await generateChestNumber(deptCode, semInt, tx);
           await tx.student.update({
             where: { id: student.id },
-            data: { semester: semInt, branch_code: branchCode, branch_name: branchName, chest_number: nextChest },
+            data: { semester: semInt, branch_code: branchCode, branch_name: branchName },
           });
         }
         if (division !== undefined) {

@@ -1,3 +1,4 @@
+import { eventChestNumber } from '../lib/chestAllocation';
 import express from 'express';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -168,7 +169,7 @@ router.get('/', authenticateToken, requireAdmin, async (req: any, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -419,7 +420,7 @@ router.get('/me', authenticateToken, requireStudent, async (req: any, res) => {
     if (!student) return res.status(404).json({ error: 'Student not found' });
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -453,7 +454,7 @@ router.get('/student/:studentId', authenticateToken, async (req: any, res) => {
     }
 
     const { rows } = await pool.query(
-      `SELECT c.*, s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
+      `SELECT c.*, s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, e.name AS event_name, cat.name AS category_name
        FROM certificates c
        JOIN students s ON c.student_id = s.id
        JOIN events e ON c.event_id = e.id
@@ -474,7 +475,7 @@ router.get('/:certId', authenticateToken, async (req: any, res) => {
     }
     const { rows } = await pool.query(
       `SELECT c.cert_id, c.verification_code, c.status, c.revoked_at, c.revoke_reason, c.student_id,
-              s.name AS student_name, s.prn, s.chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, s.department_code,
+              s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number, s.photo AS student_photo_path, s.updated_at AS student_photo_version, s.department_code,
               e.name AS event_name, cat.name AS category_name, c.cert_type, c.issued_at
        FROM certificates c
        JOIN students s ON c.student_id = s.id

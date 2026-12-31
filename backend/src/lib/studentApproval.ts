@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db/database';
 import { logAction } from '../middleware/audit';
+import { allocateChestNumber, ChestAllocationError } from './chestAllocation';
 
 // Migration 0009 adds these columns together. Avoid caching the result across a migration.
 export async function hasStudentApprovalHistory(db: Pick<Prisma.TransactionClient, '$queryRaw'>) {
@@ -44,6 +45,11 @@ export async function decideStudentAccount(
         return { code: 404, error: 'Student request not found in your department' };
     }
     if (user.approval_status !== 'pending') return { code: 409, error: 'Request already handled' };
+    if (status === 'approved') {
+      const student = await tx.student.findUnique({ where: { user_id: userId }, select: { id: true } });
+      if (!student) return { code: 404, error: 'Student record not found' };
+      await allocateChestNumber(tx, student.id);
+    }
     await tx.user.update({
       where: { id: userId },
       select: { id: true },
@@ -87,5 +93,8 @@ export async function decideStudentAccount(
       },
     });
     return { code: 200 };
+  }).catch((error: unknown) => {
+    if (error instanceof ChestAllocationError) return { code: 409, error: error.message };
+    throw error;
   });
 }

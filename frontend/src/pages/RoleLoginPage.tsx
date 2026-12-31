@@ -8,10 +8,10 @@ import { STAFF_PORTALS, OWNER_LOGIN_CONFIG, type RoleLoginRole } from '../lib/po
 import { useAuthStore } from '../store/authStore';
 
 const COLOR_STYLES = {
-  emerald: { header: 'from-emerald-700 to-teal-600', button: 'bg-emerald-600 hover:bg-emerald-700' },
-  blue: { header: 'from-blue-700 to-cyan-600', button: 'bg-blue-600 hover:bg-blue-700' },
-  violet: { header: 'from-violet-700 to-purple-600', button: 'bg-violet-600 hover:bg-violet-700' },
-  indigo: { header: 'from-indigo-700 to-sky-600', button: 'bg-indigo-600 hover:bg-indigo-700' },
+  emerald: { header: 'from-emerald-700 to-teal-700', button: 'bg-emerald-600 hover:bg-emerald-700' },
+  blue: { header: 'from-blue-700 to-cyan-700', button: 'bg-blue-600 hover:bg-blue-700' },
+  violet: { header: 'from-violet-700 to-purple-700', button: 'bg-violet-600 hover:bg-violet-700' },
+  indigo: { header: 'from-indigo-700 to-sky-700', button: 'bg-indigo-600 hover:bg-indigo-700' },
 } as const;
 
 export default function RoleLoginPage({ role }: { role: RoleLoginRole }) {
@@ -34,7 +34,7 @@ export default function RoleLoginPage({ role }: { role: RoleLoginRole }) {
       <div className="tx-auth-tools"><ThemeControl /></div>
       <div className="relative w-full max-w-md">
         <header className="mb-7 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-700 shadow-lg shadow-emerald-950/30 ring-1 ring-white/30">
             <Award size={30} className="text-white" />
           </div>
           <Link to="/staff" className="tx-auth-title text-3xl font-extrabold tracking-tight">TalentX</Link>

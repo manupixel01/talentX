@@ -90,7 +90,7 @@ export function GroupRegistrationModal({ isOpen, onClose, event }: Props) {
       <motion.div variants={motionPresets.dialog} initial={reduced ? false : 'hidden'} animate="visible" exit={reduced ? undefined : 'exit'}
         className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Header */}
-        <div className="tx-role-banner bg-gradient-to-r from-emerald-700 to-teal-600 p-6 text-white shrink-0">
+        <div className="tx-role-banner bg-gradient-to-r from-emerald-700 to-teal-700 p-6 text-white shrink-0">
           <div className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-2">
               <Users size={22} />

@@ -1,3 +1,4 @@
+import { eventChestNumber } from '../lib/chestAllocation';
 import express from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, isRosterLockedError } from '../db/database';
@@ -35,7 +36,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
     if (search) {
       params.push(`%${search}%`);
       const idx = params.length;
-      conditions.push(`(s.name ILIKE $${idx} OR s.prn ILIKE $${idx} OR e.name ILIKE $${idx} OR s.chest_number ILIKE $${idx})`);
+      conditions.push(`(s.name ILIKE $${idx} OR s.prn ILIKE $${idx} OR e.name ILIKE $${idx} OR ${eventChestNumber()} ILIKE $${idx})`);
     }
     if (eventId) {
       const evNum = Number(eventId);
@@ -71,7 +72,7 @@ router.get('/', authenticateToken, requireAdmin, async (req, res) => {
     const [totalRes, rowsRes] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS c ${baseQuery}`, params),
       pool.query(
-        `SELECT r.*, s.name AS student_name, s.prn, s.chest_number, s.department_code AS department, s.semester,
+        `SELECT r.*, s.name AS student_name, s.prn, ${eventChestNumber()} AS chest_number, s.department_code AS department, s.semester,
                 e.name AS event_name, c.name AS category_name
          ${baseQuery}
          ORDER BY e.date DESC, r.position ASC
@@ -104,9 +105,10 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
 
     if (event.results_finalized) {
       const { rows } = await pool.query(
-        `SELECT r.*, s.name AS student_name, s.chest_number
+        `SELECT r.*, s.name AS student_name, ${eventChestNumber()} AS chest_number
          FROM results r
          JOIN students s ON r.student_id = s.id
+         JOIN events e ON e.id = r.event_id
          WHERE r.event_id = $1
          ORDER BY r.position ASC`,
         [eventId]
@@ -118,9 +120,10 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
       }
 
       const { rows: raw } = await pool.query(
-        `SELECT s.student_id, st.name AS student_name, st.chest_number, AVG(s.score)::float8 AS avg_score
+        `SELECT s.student_id, st.name AS student_name, ${eventChestNumber('st')} AS chest_number, AVG(s.score)::float8 AS avg_score
          FROM scores s
          JOIN students st ON s.student_id = st.id
+         JOIN events e ON e.id = s.event_id
          JOIN users u ON u.id = st.user_id AND u.is_active = true
          JOIN event_registrations er ON er.event_id = s.event_id AND er.student_id = s.student_id
            AND er.status IN ('registered','confirmed')
@@ -128,7 +131,7 @@ router.get('/event/:eventId', authenticateToken, async (req: any, res) => {
          JOIN judges j ON j.id = s.judge_id AND j.is_active = true
          JOIN judge_assignments ja ON ja.judge_id = s.judge_id AND ja.event_id = s.event_id
          WHERE s.event_id = $1 AND s.submitted = true
-         GROUP BY s.student_id, st.name, st.chest_number
+         GROUP BY s.student_id, st.name, ${eventChestNumber('st')}
          ORDER BY avg_score DESC`,
         [eventId]
       );
