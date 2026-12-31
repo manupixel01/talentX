@@ -7,7 +7,7 @@ import { prisma, pool, formatDateOnly, isUniqueViolation, isRosterLockedError } 
 import { authenticateToken, requireRole, requireStudentManager, requireStudent } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { DEPARTMENTS, formatChestNumber, getBranchClassification } from '../lib/studentLogic';
-import { allocateChestNumber, currentChestYear, nextAvailableChestNumber, ChestAllocationError } from '../lib/chestAllocation';
+import { allocateChestNumber, currentChestYear, nextAvailableChestNumber, formatAssignedChestNumber, ChestAllocationError } from '../lib/chestAllocation';
 import { invalidateCachePrefix } from '../lib/cache';
 import { hashPassword, validatePasswordStrength } from '../lib/security';
 import {
@@ -220,13 +220,20 @@ router.get('/next-chest', authenticateToken, requireStudentManager, async (req: 
       (typeof req.query.class_course === 'string' && req.query.class_course.trim()) ||
       '';
     const deptCode = req.user.role === 'tutor' ? req.user.departmentCode : queryDept.toUpperCase() || 'CHE';
+    const rawSemester = req.query.semester;
+    const semester = rawSemester === undefined ? 1 : typeof rawSemester === 'string' && /^[1-6]$/.test(rawSemester.trim())
+      ? Number(rawSemester.trim())
+      : NaN;
+    if (!Number.isInteger(semester) || semester < 1 || semester > 6) {
+      return res.status(400).json({ error: 'Semester must be between 1 and 6' });
+    }
     const preview = await prisma.$transaction(async tx => {
       const year = await currentChestYear(tx);
       const range = await tx.chestNumberRange.findUnique({ where: { department_code: deptCode } });
       return range ? nextAvailableChestNumber(tx, year, range.start_number, range.end_number) : null;
     });
     if (preview === null) return res.status(409).json({ error: `Chest range unavailable or exhausted for ${deptCode}` });
-    res.json({ chest_number: String(preview) });
+    res.json({ chest_number: formatAssignedChestNumber(deptCode, semester, preview) });
   } catch (e: any) {
     res.status(isRosterLockedError(e) ? 409 : 500).json({ error: e.message });
   }

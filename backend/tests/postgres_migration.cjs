@@ -80,7 +80,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   }, admin);
   assert.equal(createS1.status, 201);
   // A new department gets the next free block of chest numbers, and it can be edited.
-  assert.equal(createS1.data.chest_number, '701');
+  assert.equal(createS1.data.chest_number, 'TSTAIS1701');
   const ranges = (await request('/settings/chest-ranges', 'GET', undefined, admin)).data;
   const newRange = ranges.find((r) => r.department_code === 'TSTAI');
   assert.deepEqual([newRange.start_number, newRange.end_number], [701, 800]);

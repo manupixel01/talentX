@@ -22,13 +22,13 @@ test('legacy migration, concurrent approvals, season reuse, limits and rollback'
 
     const { prisma, closeDB } = require('../dist/db/database');
     close = closeDB;
-    const { allocateChestNumber, ChestAllocationError, eventChestNumber } = require('../dist/lib/chestAllocation');
+    const { allocateChestNumber, createChestRange, formatAssignedChestNumber, ChestAllocationError, eventChestNumber } = require('../dist/lib/chestAllocation');
     const { decideStudentAccount } = require('../dist/lib/studentApproval');
     assert.equal((await prisma.chestNumberAllocation.findUnique({ where: { student_id_academic_year: { student_id: legacy, academic_year: '2026-2027' } } })).chest_number, '00100');
 
-    async function student(i, dept = 'CHE') {
+    async function student(i, dept = 'CHE', semester = 1) {
       const user = await prisma.user.create({ data: { username: 'student' + i, password_hash: 'test', role: 'student', approval_status: 'pending', is_active: false } });
-      const profile = await prisma.student.create({ data: { user_id: user.id, student_id: 'S' + i, prn: 'P' + i, name: 'Student ' + i, department_code: dept } });
+      const profile = await prisma.student.create({ data: { user_id: user.id, student_id: 'S' + i, prn: 'P' + i, name: 'Student ' + i, department_code: dept, semester } });
       return { user: user.id, id: profile.id };
     }
     const students = [];
@@ -37,6 +37,7 @@ test('legacy migration, concurrent approvals, season reuse, limits and rollback'
     assert.ok(outcomes.every(r => r.code === 200), JSON.stringify(outcomes));
     const allocations = await prisma.chestNumberAllocation.findMany({ where: { academic_year: '2026-2027', student_id: { in: students.map(s => s.id) } }, orderBy: { number_value: 'asc' } });
     assert.deepEqual(allocations.map(a => a.number_value), Array.from({ length: 12 }, (_, i) => i + 101));
+    assert.deepEqual(allocations.map(a => a.chest_number), Array.from({ length: 12 }, (_, i) => `CHES1${i + 101}`));
     assert.equal((await decideStudentAccount(students[0].user, 'approved', null, actor)).code, 409);
     const ranges = await prisma.chestNumberRange.findMany({ orderBy: { start_number: 'asc' } });
     assert.deepEqual(ranges.map(r => [r.department_code, r.start_number, r.end_number]), [
@@ -46,11 +47,25 @@ test('legacy migration, concurrent approvals, season reuse, limits and rollback'
     for (const [i, dept, first] of [[30, 'CE', 301], [31, 'ELE', 401], [32, 'EEE', 501], [33, 'IE', 601]]) {
       const participant = await student(i, dept);
       assert.equal((await decideStudentAccount(participant.user, 'approved', null, actor)).code, 200);
-      assert.equal((await prisma.student.findUnique({ where: { id: participant.id } })).chest_number, String(first));
+      assert.equal((await prisma.student.findUnique({ where: { id: participant.id } })).chest_number, `${dept}S1${first}`);
     }
     const other = await student(20, 'ME');
     assert.equal((await decideStudentAccount(other.user, 'approved', null, actor)).code, 200);
-    assert.equal((await prisma.student.findUnique({ where: { id: other.id } })).chest_number, '201');
+    assert.equal((await prisma.student.findUnique({ where: { id: other.id } })).chest_number, 'MES1201');
+
+    for (let semester = 1; semester <= 6; semester++) {
+      const participant = await student(40 + semester, 'ME', semester);
+      assert.equal((await decideStudentAccount(participant.user, 'approved', null, actor)).code, 200);
+      const generated = (await prisma.student.findUnique({ where: { id: participant.id } })).chest_number;
+      assert.match(generated, new RegExp(`^MES${semester}\\d+$`));
+    }
+    assert.throws(() => formatAssignedChestNumber('ME', 7, 209), /Semester must be between 1 and 6/);
+
+    await prisma.department.create({ data: { code: 'TSTAI', name: 'Test Artificial Intelligence' } });
+    await prisma.$transaction(tx => createChestRange(tx, 'TSTAI'));
+    const customRangeStudent = await student(60, 'TSTAI', 5);
+    assert.equal((await decideStudentAccount(customRangeStudent.user, 'approved', null, actor)).code, 200);
+    assert.equal((await prisma.student.findUnique({ where: { id: customRangeStudent.id } })).chest_number, 'TSTAIS5701');
 
     await prisma.chestNumberRange.update({ where: { department_code: 'CHE' }, data: { end_number: 112 } });
     const overflow = await student(21);
@@ -79,7 +94,7 @@ test('legacy migration, concurrent approvals, season reuse, limits and rollback'
     }), /simulated failure/);
     assert.equal(await prisma.chestNumberAllocation.count({ where: { student_id: overflow.id } }), 0);
     assert.equal((await prisma.student.findUnique({ where: { id: overflow.id } })).chest_number, null);
-    assert.equal(await prisma.$transaction(tx => allocateChestNumber(tx, overflow.id, '2028-2029')), '100');
+    assert.equal(await prisma.$transaction(tx => allocateChestNumber(tx, overflow.id, '2028-2029')), 'CHES1100');
 
     // A returning student is never silently renumbered if a season has a conflict.
     await assert.rejects(prisma.$transaction(tx => allocateChestNumber(tx, legacy, '2028-2029')), ChestAllocationError);

@@ -8,6 +8,20 @@ export class ChestAllocationError extends Error {
   readonly statusCode = 409;
 }
 
+export function formatAssignedChestNumber(departmentCode: string, semester: number, number: number): string {
+  const department = departmentCode.trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,12}$/.test(department)) {
+    throw new ChestAllocationError('A valid department is required for chest allocation');
+  }
+  if (!Number.isInteger(semester) || semester < 1 || semester > 6) {
+    throw new ChestAllocationError('Semester must be between 1 and 6 for chest allocation');
+  }
+  if (!Number.isInteger(number) || number < 1 || number > MAX_CHEST_NUMBER) {
+    throw new ChestAllocationError('Chest allocation number is outside the supported range');
+  }
+  return `${department}S${semester}${number}`;
+}
+
 // Range edits and new departments take turns, so two of them cannot claim the same numbers.
 export async function lockChestRanges(tx: Prisma.TransactionClient): Promise<void> {
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('chest_number_ranges', 0))`;
@@ -46,8 +60,8 @@ export async function nextAvailableChestNumber(tx: Prisma.TransactionClient, yea
 
 // Call inside the same transaction as the operation that needs the number.
 export async function allocateChestNumber(tx: Prisma.TransactionClient, studentId: number, year?: string): Promise<string> {
-  const students = await tx.$queryRaw<Array<{ department_code: string | null; chest_number: string | null }>>`
-    SELECT department_code, chest_number FROM students WHERE id = ${studentId} FOR UPDATE`;
+  const students = await tx.$queryRaw<Array<{ department_code: string | null; semester: number; chest_number: string | null }>>`
+    SELECT department_code, semester, chest_number FROM students WHERE id = ${studentId} FOR UPDATE`;
   const student = students[0];
   if (!student) throw new ChestAllocationError('Student not found for chest allocation');
   const academicYear = year?.trim() || await currentChestYear(tx);
@@ -82,9 +96,12 @@ export async function allocateChestNumber(tx: Prisma.TransactionClient, studentI
     label = retained.chest_number;
     number = retained.number_value;
   } else {
+    if (!Number.isInteger(student.semester) || student.semester < 1 || student.semester > 6) {
+      throw new ChestAllocationError('Semester must be between 1 and 6 for chest allocation');
+    }
     number = await nextAvailableChestNumber(tx, academicYear, range.start_number, range.end_number);
     if (number === null) throw new ChestAllocationError(`Chest number range exhausted for ${student.department_code} (${range.start_number}–${range.end_number}) in ${academicYear}`);
-    label = String(number);
+    label = formatAssignedChestNumber(student.department_code, student.semester, number);
   }
   await tx.chestNumberAllocation.create({ data: {
     student_id: studentId, academic_year: academicYear, department_code: student.department_code,

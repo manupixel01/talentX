@@ -91,7 +91,10 @@ test('students partial update preservation, next-chest format, and CSV formula s
 
   const nextChest = await rawRequest('/students/next-chest?class_course=CE&semester=3', { token: admin.token });
   assert.equal(nextChest.status, 200);
-  assert.ok(Number(nextChest.data.chest_number) >= 301 && Number(nextChest.data.chest_number) <= 400);
+  assert.match(nextChest.data.chest_number, /^CES3\d+$/);
+  const nextChestRangeNumber = Number(nextChest.data.chest_number.slice('CES3'.length));
+  assert.ok(nextChestRangeNumber >= 301 && nextChestRangeNumber <= 400);
+  assert.equal((await rawRequest('/students/next-chest?class_course=CE&semester=7', { token: admin.token })).status, 400);
 
   const created = await rawRequest('/students', {
     method: 'POST',
@@ -105,6 +108,7 @@ test('students partial update preservation, next-chest format, and CSV formula s
     },
   });
   assert.equal(created.status, 201);
+  assert.match(created.data.chest_number, /^CES3\d+$/);
 
   // Partial update without class_course or semester preserves existing CE / 3
   const partialPut = await rawRequest(`/students/${created.data.id}`, {
