@@ -96,7 +96,7 @@ test('immediate event registration without admin approval end-to-end', async () 
     `SELECT s.id AS student_id, s.prn, u.id AS user_id, u.username
      FROM students s
      JOIN users u ON u.id = s.user_id
-     WHERE u.role = 'student' AND u.is_active = true
+     WHERE u.role = 'student' AND u.is_active = true AND s.gender = 'male'
      ORDER BY s.id ASC
      LIMIT 4`
   );
@@ -106,11 +106,14 @@ test('immediate event registration without admin approval end-to-end', async () 
     studentRows.map((r) => r.user_id),
   ]);
 
+  // Registering for an event needs a department; the demo students have none.
+  await pool.query("UPDATE students SET department_code = 'CHE' WHERE id = ANY($1::int[])", [studentRows.map((r) => r.student_id)]);
+
   const stu1Token = await login(studentRows[0].username, 'Student@123');
   const stu2Token = await login(studentRows[1].username, 'Student@123');
   const stu3Token = await login(studentRows[2].username, 'Student@123');
 
-  const { rows: catRows } = await pool.query('SELECT id FROM categories ORDER BY id ASC LIMIT 1');
+  const { rows: catRows } = await pool.query("SELECT id FROM categories WHERE name = 'Arts – Boys'");
   const categoryId = catRows[0].id;
 
   // Create an individual upcoming event with max_participants = 2

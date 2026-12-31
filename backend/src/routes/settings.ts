@@ -4,7 +4,7 @@ import { prisma, createDatabaseBackup, isRosterLockedError } from '../db/databas
 import { authenticateToken, requireAdmin, requireSuperAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
-import { DEFAULT_CHEST_RANGES } from '../lib/chestAllocation';
+import { lockChestRanges } from '../lib/chestAllocation';
 import {
   DEFAULT_TEAM_MAX_MEMBERS,
   DEFAULT_TEAM_SPORTS,
@@ -35,13 +35,14 @@ router.put('/chest-ranges', authenticateToken, requireAdmin, async (req: any, re
   if (!Array.isArray(input) || !input.length) return res.status(400).json({ error: 'Supply department ranges' });
   try {
     const ranges = await prisma.$transaction(async tx => {
+      await lockChestRanges(tx);
       const current = await tx.$queryRaw<Array<{ department_code: string; start_number: number; end_number: number }>>`
         SELECT department_code, start_number, end_number FROM chest_number_ranges ORDER BY department_code FOR UPDATE`;
       const next = new Map(current.map(row => [row.department_code, { ...row }]));
       const seen = new Set<string>();
       for (const row of input) {
         const code = row?.department_code;
-        if (!DEFAULT_CHEST_RANGES.some(range => range.department_code === code) || !next.has(code) || seen.has(code)) {
+        if (!next.has(code) || seen.has(code)) {
           throw Object.assign(new Error('Invalid or duplicate department'), { statusCode: 400 });
         }
         const start = Number(row.start_number), end = Number(row.end_number);

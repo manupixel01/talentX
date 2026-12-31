@@ -2,6 +2,7 @@ import express from 'express';
 import { prisma, pool, isUniqueViolation } from '../db/database';
 import { authenticateToken, requireAdmin, requireRole } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
+import { createChestRange, ChestAllocationError } from '../lib/chestAllocation';
 import { decideStudentAccount } from '../lib/studentApproval';
 import { invalidateCachePrefix } from '../lib/cache';
 import { DEPARTMENTS } from '../lib/studentLogic';
@@ -29,13 +30,18 @@ router.post('/departments', authenticateToken, requireAdmin, async (req: any, re
     return res.status(400).json({ error: 'Valid department code (2-12 alphanumeric) and name are required' });
   }
   try {
-    const dept = await prisma.department.create({
-      data: { code: rawCode, name: rawName, is_active: true },
-      select: { id: true, code: true, name: true },
+    const dept = await prisma.$transaction(async (tx) => {
+      const created = await tx.department.create({
+        data: { code: rawCode, name: rawName, is_active: true },
+        select: { id: true, code: true, name: true },
+      });
+      await createChestRange(tx, rawCode);
+      return created;
     });
     await logAction(req.user.id, 'CREATE', 'departments', rawCode, `Created department ${rawCode} (${rawName})`);
     res.status(201).json(dept);
   } catch (e: any) {
+    if (e instanceof ChestAllocationError) return res.status(409).json({ error: e.message });
     if (isUniqueViolation(e)) return res.status(409).json({ error: `Department code "${rawCode}" already exists` });
     res.status(500).json({ error: e.message });
   }

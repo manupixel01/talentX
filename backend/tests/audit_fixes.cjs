@@ -162,10 +162,11 @@ test('events bulk-delete validation, judge deactivation finalization, and certif
   assert.equal(assets.status, 200);
 
   // Create event + second judge, assign both judges, deactivate second judge -> finalization succeeds
+  const artsGirls = (await pool.query("SELECT id FROM categories WHERE name = 'Arts – Girls'")).rows[0].id;
   const evRes = await rawRequest('/events', {
     method: 'POST',
     token: admin.token,
-    body: { name: 'Audit Solo Song', category_id: 1, date: '2026-10-10', max_participants: 20 },
+    body: { name: 'Audit Solo Song', category_id: artsGirls, date: '2026-10-10', max_participants: 20 },
   });
   assert.equal(evRes.status, 201);
   const evId = evRes.data.id;

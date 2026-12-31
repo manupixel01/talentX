@@ -36,7 +36,10 @@ test('production bootstrap requires explicit credentials and creates no demo acc
   assert.equal(await prisma.tutor.count(), 0);
   assert.equal(await prisma.event.count(), 0);
   assert.equal(await prisma.eventRegistration.count(), 0);
-  assert.equal(await prisma.category.count(), 11);
+  const categories = await prisma.category.findMany({ select: { name: true }, where: { is_active: true } });
+  assert.deepEqual(categories.map((c) => c.name).sort(), [
+    'Arts – Boys', 'Arts – Girls', 'Sports – Boys', 'Sports – Girls', 'Track & Field – Boys', 'Track & Field – Girls',
+  ]);
   assert.equal(await prisma.admin.count(), 1);
 
   const academicYear = await prisma.systemSetting.findUnique({ where: { key: 'academic_year' } });
