@@ -1,4 +1,5 @@
 import express from 'express';
+import { disabledTypeError, eventTypeOfSport } from '../lib/eventTypeSwitches';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, isUniqueViolation } from '../db/database';
 import { authenticateToken, requireStudent } from '../middleware/auth';
@@ -315,6 +316,8 @@ router.post('/', authenticateToken, async (req: any, res) => {
   }
 
   try {
+    const typeError = await disabledTypeError(prisma, eventTypeOfSport(sport));
+    if (typeError) return res.status(403).json({ error: typeError });
     const settings = await getTeamSettings();
     const allowLeave = allow_member_leave === undefined ? settings.allowTeamLeave : Boolean(allow_member_leave);
 
@@ -593,6 +596,8 @@ router.post('/:id/invite', authenticateToken, async (req: any, res) => {
   try {
     const team = await prisma.sportsTeam.findFirst({ where: { id, status: 'active' } });
     if (!team) return res.status(404).json({ error: 'Active team not found' });
+    const typeError = await disabledTypeError(prisma, eventTypeOfSport(team.sport));
+    if (typeError) return res.status(403).json({ error: typeError });
     if (/\brelay\b/i.test(team.sport) && req.user.role !== 'tutor') {
       return res.status(403).json({ error: 'Only department tutors can add members to relay teams' });
     }
@@ -705,6 +710,10 @@ router.post('/:id/respond', authenticateToken, requireStudent, async (req: any, 
 
     const team = await prisma.sportsTeam.findFirst({ where: { id, status: 'active' } });
     if (!team) return res.status(404).json({ error: 'Active team not found' });
+    if (action === 'accept') {
+      const typeError = await disabledTypeError(prisma, eventTypeOfSport(team.sport));
+      if (typeError) return res.status(403).json({ error: typeError });
+    }
     if (/\brelay\b/i.test(team.sport)) {
       return res.status(403).json({ error: 'Students cannot modify relay team memberships' });
     }

@@ -4,6 +4,12 @@ import api from '../../lib/api';
 import toast from 'react-hot-toast';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 
+const EVENT_TYPE_SWITCHES = [
+  { key: 'arts_events_enabled', label: 'Arts events' },
+  { key: 'sports_events_enabled', label: 'Sports events, teams and tournaments' },
+  { key: 'track_events_enabled', label: 'Track & Field events and relay teams' },
+];
+
 export function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, string>>({
     institution_name: '',
@@ -13,6 +19,9 @@ export function SettingsPage() {
     allow_student_self_register: 'true',
     competition_tie_rule: 'competition',
     schedule_buffer_minutes: '0',
+    arts_events_enabled: 'true',
+    sports_events_enabled: 'true',
+    track_events_enabled: 'true',
   });
   const [initialLoading, setInitialLoading] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -30,6 +39,9 @@ export function SettingsPage() {
           allow_student_self_register: res.data.allow_student_self_register ?? prev.allow_student_self_register,
           competition_tie_rule: res.data.competition_tie_rule ?? prev.competition_tie_rule,
           schedule_buffer_minutes: res.data.schedule_buffer_minutes ?? prev.schedule_buffer_minutes,
+          arts_events_enabled: res.data.arts_events_enabled ?? prev.arts_events_enabled,
+          sports_events_enabled: res.data.sports_events_enabled ?? prev.sports_events_enabled,
+          track_events_enabled: res.data.track_events_enabled ?? prev.track_events_enabled,
         }));
       }
     }).catch(() => toast.error('Failed to load settings'))
@@ -49,6 +61,9 @@ export function SettingsPage() {
         allow_student_self_register: settings.allow_student_self_register,
         competition_tie_rule: settings.competition_tie_rule,
         schedule_buffer_minutes: settings.schedule_buffer_minutes,
+        arts_events_enabled: settings.arts_events_enabled,
+        sports_events_enabled: settings.sports_events_enabled,
+        track_events_enabled: settings.track_events_enabled,
       });
       toast.success('Settings saved');
     } catch {
@@ -105,6 +120,26 @@ export function SettingsPage() {
             <input id="setting-team-size" type="number" min={2} max={50} value={settings.default_team_max_members || '15'} onChange={e => setSettings({ ...settings, default_team_max_members: e.target.value })} className="form-input" />
           </div>
         </div>
+
+        <fieldset className="space-y-2.5 pt-2">
+          <legend className="form-label">Enabled Events</legend>
+          {EVENT_TYPE_SWITCHES.map(({ key, label }) => (
+            <label key={key} htmlFor={`setting-${key}`} className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                id={`setting-${key}`}
+                type="checkbox"
+                checked={settings[key] !== 'false'}
+                onChange={e => setSettings({ ...settings, [key]: e.target.checked ? 'true' : 'false' })}
+                className="rounded"
+              />
+              {label}
+            </label>
+          ))}
+          <p className="text-xs text-gray-500">
+            When switched off, students no longer see these events and nobody can add or join them.
+            Existing registrations, scores, results and certificates are kept.
+          </p>
+        </fieldset>
 
         <div className="space-y-2.5 pt-2">
           <label htmlFor="setting-allow-leave" className="flex items-center gap-2 text-sm text-gray-700">

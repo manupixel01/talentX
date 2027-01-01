@@ -199,6 +199,7 @@ const mockPrisma = {
     findUnique: async ({ where }) => state.events.find((e) => e.id === where.id) || null,
   },
   systemSetting: {
+    findMany: async () => [],
     findUnique: async ({ where }) => (where.key === 'institution_name' ? { key: 'institution_name', value: 'Test Institute' } : null),
   },
   certificateVerification: {

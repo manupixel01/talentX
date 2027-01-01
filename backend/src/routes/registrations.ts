@@ -7,6 +7,7 @@ import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
 import { allocateChestNumber, ChestAllocationError, eventChestNumber } from '../lib/chestAllocation';
 import { getEventGender } from '../lib/sportsRules';
+import { disabledTypeError, eventTypeOfCategory } from '../lib/eventTypeSwitches';
 
 const router = express.Router();
 
@@ -393,6 +394,8 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
         );
         const event = eventRows[0];
         if (!event) return { errorStatus: 404, error: 'Event not found' };
+        const typeError = await disabledTypeError(tx, eventTypeOfCategory(event.category_name));
+        if (typeError) return { errorStatus: 403, error: typeError };
 
         if (isRelayEvent(event.category_name, event.name, event.group_size)) {
           return {

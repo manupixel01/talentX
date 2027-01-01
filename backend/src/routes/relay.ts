@@ -7,6 +7,7 @@ import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { getRelayTeamSize, isRelayEvent, lockStudents } from '../lib/participationLimits';
 import { getEventGender } from '../lib/sportsRules';
+import { disabledTypeError, eventTypeOfCategory } from '../lib/eventTypeSwitches';
 
 const router = express.Router();
 
@@ -495,6 +496,8 @@ router.post('/events/:eventId/teams', async (req: any, res) => {
         if (!isRelayEvent(event.category_name, event.name, event.group_size)) {
           return { errorStatus: 400 as const, error: 'This is not a relay event' };
         }
+        const typeError = await disabledTypeError(tx, eventTypeOfCategory(event.category_name));
+        if (typeError) return { errorStatus: 403 as const, error: typeError };
         if (event.results_finalized) {
           return { errorStatus: 409 as const, error: 'Results have already been finalized for this event' };
         }
@@ -948,6 +951,8 @@ router.post('/teams/:groupId/members', async (req: any, res) => {
         if (!isRelayEvent(event.category_name, event.name, event.group_size)) {
           return { errorStatus: 400 as const, error: 'This is not a relay event' };
         }
+        const typeError = await disabledTypeError(tx, eventTypeOfCategory(event.category_name));
+        if (typeError) return { errorStatus: 403 as const, error: typeError };
 
         const lockedGroups = await tx.$queryRaw<
           Array<{ id: number; event_id: number; leader_student_id: number; status: string }>

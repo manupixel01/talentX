@@ -6,6 +6,7 @@ import { authenticateToken, requireAdmin, requireStudent } from '../middleware/a
 import { logAction } from '../middleware/audit';
 import { checkParticipationLimits, isRelayEvent, lockStudents } from '../lib/participationLimits';
 import { getEventGender } from '../lib/sportsRules';
+import { disabledTypeError, eventTypeOfCategory } from '../lib/eventTypeSwitches';
 
 const router = express.Router();
 
@@ -31,6 +32,8 @@ router.post('/event/:eventId', authenticateToken, requireStudent, async (req: an
       include: { category: { select: { name: true } } },
     });
     if (!event) return res.status(404).json({ error: 'Event not found' });
+    const typeError = await disabledTypeError(prisma, eventTypeOfCategory(event.category?.name));
+    if (typeError) return res.status(403).json({ error: typeError });
     if (isRelayEvent(event.category?.name, event.name, event.group_size)) {
       return res.status(403).json({
         error: 'Students cannot create or join relay teams. Only department tutors can manage relay teams.',
@@ -450,6 +453,8 @@ router.post('/:groupId/respond', authenticateToken, requireStudent, async (req: 
         if (!event || !event.is_active) {
           return { errorStatus: 404 as const, error: 'Event not found' };
         }
+        const typeError = await disabledTypeError(tx, eventTypeOfCategory(event.category_name));
+        if (typeError) return { errorStatus: 403 as const, error: typeError };
         if (event.status !== 'upcoming') {
           return { errorStatus: 400 as const, error: 'Event registration is closed' };
         }

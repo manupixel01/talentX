@@ -3,6 +3,7 @@ import { prisma, pool, formatDateOnly } from '../db/database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { logAction } from '../middleware/audit';
 import { isTrackCategory } from '../lib/sportsRules';
+import { disabledEventTypes, eventTypeOfCategory } from '../lib/eventTypeSwitches';
 
 const router = express.Router();
 
@@ -153,6 +154,22 @@ router.get('/', authenticateToken, async (req: any, res) => {
            AND NOT EXISTS (SELECT 1 FROM tournament_matches tm WHERE tm.tournament_id = t.id AND tm.match_date IS NOT NULL)`
       ),
     ]);
+
+    if (req.user.role === 'student') {
+      // Students keep seeing switched-off events they already joined.
+      const [disabled, joined] = await Promise.all([
+        disabledEventTypes(prisma),
+        prisma.eventRegistration.findMany({
+          where: { student: { user_id: Number(req.user.id) }, status: { notIn: ['withdrawn', 'cancelled'] } },
+          select: { event_id: true },
+        }),
+      ]);
+      const joinedIds = new Set(joined.map(r => r.event_id));
+      evRes.rows = evRes.rows.filter((e: any) => {
+        const type = eventTypeOfCategory(e.category_name);
+        return joinedIds.has(e.id) || !type || !disabled.has(type);
+      });
+    }
 
     for (const c of calRes.rows) {
       const dStr = formatDateOnly(c.event_date);

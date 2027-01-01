@@ -5,6 +5,7 @@ import { authenticateToken, requireAdmin, requireSuperAdmin } from '../middlewar
 import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { lockChestRanges } from '../lib/chestAllocation';
+import { EVENT_TYPE_SETTINGS } from '../lib/eventTypeSwitches';
 import {
   DEFAULT_TEAM_MAX_MEMBERS,
   DEFAULT_TEAM_SPORTS,
@@ -22,6 +23,7 @@ const EDITABLE_SETTING_KEYS = new Set([
   'supported_sports',
   'competition_tie_rule',
   'schedule_buffer_minutes',
+  ...Object.keys(EVENT_TYPE_SETTINGS),
 ]);
 
 router.get('/chest-ranges', authenticateToken, requireAdmin, async (_req, res) => {
@@ -148,7 +150,7 @@ router.put('/', authenticateToken, requireSuperAdmin, async (req: any, res) => {
         if (!Number.isInteger(parsed) || parsed < 2 || parsed > 50) {
           return res.status(400).json({ error: 'default_team_max_members must be an integer between 2 and 50' });
         }
-      } else if (key === 'allow_team_leave' || key === 'allow_student_self_register') {
+      } else if (key === 'allow_team_leave' || key === 'allow_student_self_register' || key in EVENT_TYPE_SETTINGS) {
         if (strVal !== 'true' && strVal !== 'false') {
           return res.status(400).json({ error: `${key} must be "true" or "false"` });
         }

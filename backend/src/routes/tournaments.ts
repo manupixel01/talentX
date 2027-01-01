@@ -1,4 +1,5 @@
 import express from 'express';
+import { disabledTypeError, eventTypeOfSport } from '../lib/eventTypeSwitches';
 import { Prisma } from '@prisma/client';
 import { prisma, pool, formatDateOnly } from '../db/database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
@@ -314,6 +315,8 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
       : null;
 
   try {
+    const typeError = await disabledTypeError(prisma, eventTypeOfSport(sport));
+    if (typeError) return res.status(403).json({ error: typeError });
     const created = await prisma.tournament.create({
       data: {
         name: name.trim(),
@@ -417,6 +420,8 @@ router.post('/:id/teams', authenticateToken, async (req: any, res) => {
   try {
     const tournament = await prisma.tournament.findUnique({ where: { id } });
     if (!tournament) return res.status(404).json({ error: 'Tournament not found' });
+    const typeError = await disabledTypeError(prisma, eventTypeOfSport(tournament.sport));
+    if (typeError) return res.status(403).json({ error: typeError });
     if (!['draft', 'registration_open'].includes(tournament.status)) {
       return res.status(409).json({ error: 'Tournament registration is closed' });
     }

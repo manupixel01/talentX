@@ -7,6 +7,7 @@ import { logAction } from '../middleware/audit';
 import { invalidateCachePrefix } from '../lib/cache';
 import { checkParticipationLimits, classifyEventBucket } from '../lib/participationLimits';
 import { getEventGender, validateSportEventDivision } from '../lib/sportsRules';
+import { disabledEventTypes, disabledTypeError, eventTypeOfCategory } from '../lib/eventTypeSwitches';
 import { baseEventName, divisionCategoryName, divisionEventName, EVENT_DIVISIONS, isEventType, EventDivision } from '../lib/eventDivisions';
 
 const router = express.Router();
@@ -146,6 +147,12 @@ router.get('/', authenticateToken, async (req: any, res) => {
           e.is_registered = regMap.has(e.id);
           e.registration_status = regMap.get(e.id)?.status || null;
           e.approval_status = regMap.get(e.id)?.approval_status || null;
+        });
+        // Students keep seeing switched-off events they already joined.
+        const disabled = await disabledEventTypes(prisma);
+        finalEvents = finalEvents.filter((e) => {
+          const type = eventTypeOfCategory(e.category_name);
+          return e.is_registered || !type || !disabled.has(type);
         });
       }
     }
@@ -296,6 +303,8 @@ router.post('/divisions', authenticateToken, requireAdmin, async (req: any, res)
     if (error) return res.status(400).json({ error });
   }
   try {
+    const typeError = await disabledTypeError(prisma, type);
+    if (typeError) return res.status(403).json({ error: typeError });
     const created = await prisma.$transaction(async tx => {
       const year = await tx.systemSetting.findUnique({ where: { key: 'academic_year' }, select: { value: true } });
       const result = [];
@@ -363,6 +372,8 @@ router.post('/', authenticateToken, requireAdmin, async (req: any, res) => {
   try {
     const category = await prisma.category.findFirst({ where: { id: catIdNum, is_active: true }, select: { id: true, name: true } });
     if (!category) return res.status(400).json({ error: 'Selected category does not exist or is inactive' });
+    const typeError = await disabledTypeError(prisma, eventTypeOfCategory(category.name));
+    if (typeError) return res.status(403).json({ error: typeError });
     const divisionError = validateSportEventDivision(category.name, grpSizeNum, String(name));
     if (divisionError) return res.status(400).json({ error: divisionError });
 
@@ -458,6 +469,10 @@ router.put('/:id', authenticateToken, requireAdmin, async (req: any, res) => {
         });
         if (nextCategoryId !== existing.category_id && !cat) {
           return { errorStatus: 400 as const, error: 'Selected category does not exist or is inactive' };
+        }
+        if (nextCategoryId !== existing.category_id) {
+          const typeError = await disabledTypeError(tx, eventTypeOfCategory(cat?.name));
+          if (typeError) return { errorStatus: 403 as const, error: typeError };
         }
         const nextStatus = status ?? existing.status;
         if (!['upcoming', 'ongoing', 'completed', 'cancelled'].includes(nextStatus)) {
