@@ -250,7 +250,7 @@ test('league cancel completion, finished tournament guard, team deletion after c
   const sB = (await rawRequest('/students', {
     method: 'POST',
     token: admin.token,
-    body: { password: 'TestPassword@2026', name: 'Tourney Cap B', prn: 'TPRC002', class_course: 'EEE', semester: 2, gender: 'male' },
+    body: { password: 'TestPassword@2026', name: 'Tourney Cap B', prn: 'TPRC002', class_course: 'EL', semester: 2, gender: 'male' },
   })).data;
 
   const teamA = (await rawRequest('/teams', {
@@ -261,7 +261,7 @@ test('league cancel completion, finished tournament guard, team deletion after c
   const teamB = (await rawRequest('/teams', {
     method: 'POST',
     token: admin.token,
-    body: { name: 'EEE Sparks', sport: 'Volleyball', department_code: 'EEE', captain_prn: 'TPRC002' },
+    body: { name: 'EL Sparks', sport: 'Volleyball', department_code: 'EL', captain_prn: 'TPRC002' },
   })).data;
 
   const league = (await rawRequest('/tournaments', {
@@ -300,7 +300,7 @@ test('league cancel completion, finished tournament guard, team deletion after c
   const _unusedStuA = sA;
 
   // Department points detail excludes withdrawn/cancelled tournaments
-  const deptPts = await rawRequest('/points/departments/EEE', { token: admin.token });
+  const deptPts = await rawRequest('/points/departments/EL', { token: admin.token });
   assert.equal(deptPts.status, 200);
   assert.equal(deptPts.data.tournament_points, 0);
 
@@ -320,8 +320,8 @@ test('league cancel completion, finished tournament guard, team deletion after c
   assert.equal((await rawRequest(`/registrations/event/${ev2.id}`, { method: 'POST', token: stuBAuth.token })).status, 201);
 
   const nowMonth = new Date().toISOString().slice(0, 7);
-  const analytics = await rawRequest(`/dashboard/admin-analytics?month=${nowMonth}&department=EEE`, { token: admin.token });
+  const analytics = await rawRequest(`/dashboard/admin-analytics?month=${nowMonth}&department=EL`, { token: admin.token });
   assert.equal(analytics.status, 200);
-  const eeeDeptRow = analytics.data.studentAnalytics.byDepartment.find((d) => d.department_code === 'EEE');
+  const eeeDeptRow = analytics.data.studentAnalytics.byDepartment.find((d) => d.department_code === 'EL');
   assert.ok(eeeDeptRow && eeeDeptRow.participating_students >= 1, JSON.stringify(eeeDeptRow));
 });

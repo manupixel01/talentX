@@ -15,11 +15,11 @@ TalentX is a full-stack web application for managing school and college sports, 
 
 ### 1. Authentication, Sessions & Account Approvals
 - JWT authentication is validated on every request against active, unexpired rows in the `sessions` table (`authenticateToken`), alongside `is_active`, `approval_status`, `failed_login_attempts`, `locked_until`, and `must_change_password` (blocking non-password-change API calls with `MUST_CHANGE_PASSWORD` until rotated).
-- **Student Self-Registration (`POST /api/auth/register`):** Controlled by `system_settings` key `allow_student_self_register`. Validates PRN (`3–32` alphanumeric/hyphen) and semester (`1–6`), prevents duplicate PRNs, maps an official department (`CHE`, `CE`, `ME`, `ELE`, `EEE`, `IE`), generates a semester-scoped chest number (`chest_number_sequences`), sets initial password `'123'` with `must_change_password = true`, and creates the account as `is_active = false`, `approval_status = 'pending'`.
+- **Student Self-Registration (`POST /api/auth/register`):** Controlled by `system_settings` key `allow_student_self_register`. Validates PRN (`3–32` alphanumeric/hyphen) and semester (`1–6`), prevents duplicate PRNs, maps an official department (`CHE`, `CE`, `ME`, `EE`, `EL`, `IE`), generates a semester-scoped chest number (`chest_number_sequences`), sets initial password `'123'` with `must_change_password = true`, and creates the account as `is_active = false`, `approval_status = 'pending'`.
 - **Approval Workflow:** Pending student self-registrations are approved or rejected either globally by Admins (`/api/auth/student-approval-requests`) or department-scoped by Tutors (`/api/tutors/my/student-approval-requests`), which updates `approval_status` and `is_active` and records an audit log entry.
 
 ### 2. Department Restrictions & Student Roster Management
-- Official departments are enforced via the `departments` table (`CHE`, `CE`, `ME`, `ELE`, `EEE`, `IE`) with `ON DELETE RESTRICT` foreign keys on `tutors`, `students`, `sports_teams`, and `chest_number_sequences`.
+- Official departments are enforced via the `departments` table (`CHE`, `CE`, `ME`, `EE`, `EL`, `IE`) with `ON DELETE RESTRICT` foreign keys on `tutors`, `students`, `sports_teams`, and `chest_number_sequences`.
 - Tutors are restricted to their own `department_code` when approving student registrations (`tutors.ts`) and managing relay teams (`relay.ts` rejects mismatched `department_code` / `department_id` overrides with HTTP `403`).
 
 ### 3. Event Registration Rules & Relay Restrictions

@@ -167,8 +167,8 @@ export function NotificationsPage() {
                 <option value="CHE">CHE - Computer Hardware</option>
                 <option value="CE">CE - Civil</option>
                 <option value="ME">ME - Mechanical</option>
-                <option value="ELE">ELE - Electrical</option>
-                <option value="EEE">EEE - Electronics</option>
+                <option value="EE">EE - Electrical</option>
+                <option value="EL">EL - Electronics</option>
                 <option value="IE">IE - Instrumentation</option>
               </select>
             </div>

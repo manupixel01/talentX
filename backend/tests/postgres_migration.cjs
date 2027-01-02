@@ -194,7 +194,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
     INSERT INTO judges (id, user_id, name, email, phone) VALUES (6, 20, 'Legacy Judge', 'j@test.edu', '9999999999');
     INSERT INTO students (id, user_id, student_id, prn, name, department_code, department_name, semester, gender, date_of_birth, chest_number) VALUES
       (100, 30, 'STU100', 'LEGPRN100', 'LEGACY STUDENT 1', 'CHE', 'COMPUTER HARDWARE ENGEENING', 1, 'male', '2005-05-12', 'CHES10001'),
-      (101, 31, 'STU101', 'LEGPRN101', 'LEGACY STUDENT 2', 'CHE', 'COMPUTER HARDWARE ENGEENING', 1, 'female', '2005-08-22', 'CHES10002');
+      (101, 31, 'STU101', 'LEGPRN101', 'LEGACY STUDENT 2', 'ELE', 'ELECTRICAL ENGINEERING', 1, 'female', '2005-08-22', 'CHES10002');
     INSERT INTO chest_number_sequences (department_code, semester, last_sequence) VALUES ('CHE', 1, 2);
     INSERT INTO categories (id, name, color, icon) VALUES (1, 'Arts', '#8B5CF6', 'palette'), (2, 'Sports', '#10B981', 'trophy');
     INSERT INTO events (id, name, category_id, date, time, venue, results_finalized, status, created_by) VALUES
@@ -222,7 +222,7 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   assert.equal(report.verified, true);
   // The official departments keep their ranges; departments that were cleared lose theirs.
   assert.deepEqual((await prisma.chestNumberRange.findMany({ orderBy: { start_number: 'asc' } })).map((r) => r.department_code),
-    ['CHE', 'ME', 'CE', 'ELE', 'EEE', 'IE']);
+    ['CHE', 'ME', 'CE', 'EE', 'EL', 'IE']);
 
   // Ensure original SQLite database was neither deleted nor altered
   assert.equal(fs.existsSync(sqliteFile), true);
@@ -232,6 +232,8 @@ test('duplicate PRN prevention, department management, concurrent users, SQLite-
   const migratedStudent = await prisma.student.findUnique({ where: { id: 100 } });
   assert.equal(migratedStudent.prn, 'LEGPRN100');
   assert.equal(migratedStudent.user_id, 30);
+  const renamed = await prisma.student.findUnique({ where: { id: 101 } });
+  assert.equal(renamed.department_code, 'EE', 'old department codes are renamed on import');
 
   const migratedCert = await prisma.certificate.findUnique({ where: { id: 110 } });
   assert.equal(migratedCert.cert_id, 'CERT-2026-LEG001');

@@ -82,7 +82,7 @@ test('cache headers, automatic cache invalidation, optional pagination, and data
   clearCache();
   const admin = await login('admin1', 'Admin@123');
 
-  const depts = ['CHE', 'CE', 'ME', 'ELE', 'EEE', 'IE'];
+  const depts = ['CHE', 'CE', 'ME', 'EE', 'EL', 'IE'];
   await prisma.$transaction(async (tx) => {
     const usersData = [];
     for (let i = 1; i <= 1000; i++) {

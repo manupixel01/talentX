@@ -47,8 +47,8 @@ export function PointsTablePage() {
             <option value="CHE">CHE</option>
             <option value="CE">CE</option>
             <option value="ME">ME</option>
-            <option value="ELE">ELE</option>
-            <option value="EEE">EEE</option>
+            <option value="EE">EE</option>
+            <option value="EL">EL</option>
             <option value="IE">IE</option>
           </select>
           <label htmlFor="points-category-filter" className="sr-only">Filter by sport or division</label>

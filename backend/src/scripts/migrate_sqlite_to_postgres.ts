@@ -93,9 +93,22 @@ function getSqliteTables(sqlite: Database.Database): Set<string> {
   return new Set(rows.map((r) => r.name));
 }
 
+// Old databases use codes that were renamed in migration 0014.
+const RENAMED_DEPARTMENTS: Record<string, string> = { ELE: 'EE', EEE: 'EL' };
+
+function renameDepartments(row: any): any {
+  for (const key of ['department_code', 'class_course']) {
+    if (RENAMED_DEPARTMENTS[row[key]]) row[key] = RENAMED_DEPARTMENTS[row[key]];
+  }
+  for (const key of ['allowed_departments', 'department_scope']) {
+    if (typeof row[key] === 'string') row[key] = row[key].replace(/"(ELE|EEE)"/g, (_: string, code: string) => `"${RENAMED_DEPARTMENTS[code]}"`);
+  }
+  return row;
+}
+
 function readAll(sqlite: Database.Database, tables: Set<string>, table: string): any[] {
   if (!tables.has(table)) return [];
-  return sqlite.prepare(`SELECT * FROM "${table}"`).all();
+  return sqlite.prepare(`SELECT * FROM "${table}"`).all().map(renameDepartments);
 }
 
 export async function migrateSqliteToPostgres(
